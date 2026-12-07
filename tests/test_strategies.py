@@ -56,3 +56,20 @@ def test_deadline_respected():
 
 def test_parse_options():
     assert parseOptions(["a=1,b=true", "c=hug", "d=0.5"]) == {"a": 1, "b": True, "c": "hug", "d": 0.5}
+
+
+@pytest.mark.parametrize("optimizer", ["sa", "ga"])
+@pytest.mark.parametrize("name", ["tiling_a", "hybrid"])
+def test_optimizers_valid(name, optimizer):
+    _, report = runStrategy(name, SMALL, seconds=4.0, optimizer=optimizer)
+    assert report["valid"], report["errors"][:3]
+    assert report["n"] >= 2
+
+
+def test_optimizer_not_worse_than_default():
+    from nesting_core.optimize import ClusterProblem, runSa
+
+    cp = ClusterProblem(loadProblem(json.loads(json.dumps(SMALL))))
+    default_fit, _ = cp.fitness(cp.defaultGenome())
+    best_fit, _, _ = runSa(cp, time.perf_counter() + 2.0)
+    assert best_fit >= default_fit
