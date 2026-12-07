@@ -5,9 +5,10 @@ engine gives valid layouts and measures its speed.
 
     uv run python scripts/engine_smoke.py data/raw/train --limit 5 --engine nfp --csv data/processed/run.csv
 
-Every CSV row records the solver code version (nesting_core.CODE_VERSION, e.g. "001"),
-the git commit ("-dirty" if solver code had uncommitted changes) and the run settings.
-The CSV file name gets the code version appended (run.csv -> run_001.csv).
+Every CSV row records the engine version (nesting_core.engine.ENGINE_VERSION), the strategy
+name and version (here the naive greedy below), the git commit ("-dirty" if solver code had
+uncommitted changes) and the run settings. The CSV file name gets both codes appended:
+run.csv -> run_e002_s001.csv.
 """
 
 import argparse
@@ -18,12 +19,14 @@ import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
-from nesting_core import CODE_VERSION
 from nesting_core.check import check
-from nesting_core.engine import SCORERS, Layout
+from nesting_core.engine import ENGINE_VERSION, SCORERS, Layout
 from nesting_core.engine.shapes import SIMPLIFY_TOL
 from nesting_core.output import _formatNumbers
 from nesting_core.preprocess import loadProblem
+
+STRATEGY_NAME = "naive_greedy"
+STRATEGY_VERSION = "001"  # bump when greedyFill changes; independent of ENGINE_VERSION
 
 
 def codeVersion():
@@ -101,7 +104,9 @@ def main():
     files = [args.path] if args.path.is_file() else sorted(args.path.glob("set_*.json"))[: args.limit]
     version = codeVersion()
     run_info = {
-        "code_version": CODE_VERSION,
+        "engine_version": ENGINE_VERSION,
+        "strategy": STRATEGY_NAME,
+        "strategy_version": STRATEGY_VERSION,
         "git_commit": version,
         "run_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "engine": args.engine,
@@ -120,7 +125,7 @@ def main():
             print(" ".join(f"{k}={v}" for k, v in row.items() if k != "first_error"), row["first_error"], flush=True)
     if args.csv:
         rows.sort(key=lambda r: r["file"])
-        out = args.csv.with_name(f"{args.csv.stem}_{CODE_VERSION}{args.csv.suffix}")
+        out = args.csv.with_name(f"{args.csv.stem}_e{ENGINE_VERSION}_s{STRATEGY_VERSION}{args.csv.suffix}")
         with open(out, "w", newline="", encoding="utf-8") as handle:
             writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
             writer.writeheader()
