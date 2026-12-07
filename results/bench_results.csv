@@ -1,0 +1,9 @@
+run_at,strategy,strategy_version,engine_version,git_commit,options,tag,time_limit,files,invalid,n_zero,n_mean,n_total,ratio_mean,util_mean,time_mean,time_max,over_time_limit,over_hard_limit,csv
+2026-12-07 14:48:08,greedy_b,001,002,c41830d,{},base,100.0,50,0,0,16.8,840,0.7697,0.7491,28.6874,62.66,0,0,greedy_b_base_e002_s001.csv
+2026-12-07 14:49:32,greedy_b,001,002,c41830d,"{""scorer"": ""hug""}",hug,100.0,50,0,0,16.72,836,0.7658,0.7453,40.655,73.63,0,0,greedy_b_hug_e002_s001.csv
+2026-12-07 14:48:10,greedy_b,001,002,c41830d,"{""pairs"": true}",pairs,100.0,50,0,0,16.74,837,0.766,0.7455,26.1832,54.84,0,0,greedy_b_pairs_e002_s001.csv
+2026-12-07 14:51:43,tiling_a,001,002,4ee1746,"{""rot180"": false, ""stagger"": false, ""turn90"": false}",plain,100.0,50,0,3,11.88,594,0.5408,0.5274,3.0212,8.51,0,0,tiling_a_plain_e002_s001.csv
+2026-12-07 14:51:44,tiling_a,001,002,4ee1746,"{""rot180"": true, ""stagger"": false, ""turn90"": false}",rot180,100.0,50,0,3,11.94,597,0.5432,0.5297,3.7394,10.17,0,0,tiling_a_rot180_e002_s001.csv
+2026-12-07 14:51:46,tiling_a,001,002,4ee1746,"{""rot180"": false, ""stagger"": true, ""turn90"": false}",stagger,100.0,50,0,3,11.88,594,0.5408,0.5274,3.326,9.7,0,0,tiling_a_stagger_e002_s001.csv
+2026-12-07 14:52:06,tiling_a,001,002,4ee1746,{},all,100.0,50,0,0,13.82,691,0.6248,0.6085,3.351,8.7,0,0,tiling_a_all_e002_s001.csv
+2026-12-07 14:52:12,hybrid,001,002,4ee1746,{},all,100.0,50,0,0,14.94,747,0.6887,0.6704,10.7454,37.57,0,0,hybrid_all_e002_s001.csv
