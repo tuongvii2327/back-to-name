@@ -26,6 +26,9 @@ on:
       shards:
         description: Parallel jobs (max 20 on the free plan)
         default: "10"
+      workers:
+        description: Files run at once per job (0 = number of cores; use 1 for portfolio)
+        default: "0"
 
 permissions:
   contents: read
@@ -68,11 +71,13 @@ jobs:
           TIME_LIMIT: ${{ inputs.time_limit }}
           SHARD: ${{ matrix.shard }}/${{ inputs.shards }}
           PART: parts/part_${{ matrix.shard }}.csv
+          WORKERS: ${{ inputs.workers }}
         run: |
+          if [ "$WORKERS" = "0" ]; then WORKERS="$(nproc)"; fi
           FILE_ARGS=()
           if [ "$FILES" != "all" ]; then FILE_ARGS=(--files "configs/$FILES.txt"); fi
           uv run python -m nesting_core.bench data/raw/train --strategy "$STRATEGY" --opt "$OPTIONS" \
-            --tag "$TAG" --time "$TIME_LIMIT" --workers "$(nproc)" "${FILE_ARGS[@]}" \
+            --tag "$TAG" --time "$TIME_LIMIT" --workers "$WORKERS" "${FILE_ARGS[@]}" \
             --shard "$SHARD" --csv "$PART" --no-version-suffix
       - uses: actions/upload-artifact@v4
         with:

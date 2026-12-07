@@ -73,3 +73,14 @@ def test_optimizer_not_worse_than_default():
     default_fit, _ = cp.fitness(cp.defaultGenome())
     best_fit, _, _ = runSa(cp, time.perf_counter() + 2.0)
     assert best_fit >= default_fit
+
+
+def test_solve_cli_writes_valid_output(tmp_path):
+    from nesting_core.solve import main
+
+    src = tmp_path / "in.json"
+    out = tmp_path / "out.json"
+    src.write_text(json.dumps(SMALL), encoding="utf-8")
+    main([str(src), "-o", str(out), "--time", "8"])
+    report = check(SMALL, json.loads(out.read_text(encoding="utf-8")))
+    assert report["valid"] and report["n"] >= 2
