@@ -224,10 +224,16 @@ def planTiling(problem, deadline, rot180=True, stagger=True, turn90=True, order=
     Returns (tiling or None, shapes, nfp_cache).
     """
     if optimizer and optimizer != "none":
-        from ..optimize import OPTIMIZERS, ClusterProblem
+        from ..optimize import OPTIMIZERS, ClusterProblem, Genome
 
         cp = ClusterProblem(problem, rot180=rot180, stagger=stagger, turn90=turn90, seed=seed)
-        _, _, tiling = OPTIMIZERS[optimizer](cp, deadline)
+        start = None
+        if order is not None:  # idea "khởi tạo bằng AI": start from a given (e.g. model) order
+            start = Genome(tuple(order), tuple(-1 for _ in problem.types))
+        if optimizer == "ga":
+            _, _, tiling = OPTIMIZERS["ga"](cp, deadline, seeds=[start] if start else None)
+        else:
+            _, _, tiling = OPTIMIZERS[optimizer](cp, deadline, start=start)
         return tiling, cp.shapes, cp.nfp_cache
     base = Layout(problem)
     tiling = bestTiling(problem, pieceOrder(problem, order), angles, rot180, stagger, turn90, base.shapes, base.nfp_cache)
