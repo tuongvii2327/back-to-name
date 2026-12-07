@@ -12,10 +12,10 @@ Options:
 """
 
 from ..engine import Layout
-from .common import fillSets, pieceOrder, placeSet, timeLeft
+from .common import fillSets, pieceOrder, timeLeft
 
 STRATEGY_NAME = "greedy_b"
-STRATEGY_VERSION = "001"  # bump when the results of this strategy change
+STRATEGY_VERSION = "002"  # bump when the results of this strategy change
 
 
 def _pairedFill(layout, sequence, deadline, scorer):
@@ -64,7 +64,69 @@ def _pairedFill(layout, sequence, deadline, scorer):
     return set_id
 
 
-def solve(problem, deadline, engine="nfp", scorer="bottom_left", pairs=False, order=None, angles=None):
+RESTART_KEYS = ("area", "mrr_w", "perimeter", "max_radius")  # piece orders tried by restarts (descending)
+GAP_FILL_STEP_DEG = 15.0  # extra angles tried by gap fill
+
+
+def _orderBy(problem, key):
+    return sorted(range(len(problem.types)), key=lambda i: -problem.types[i].features.get(key, problem.types[i].area))
+
+
+def denseAngles(problem, step=GAP_FILL_STEP_DEG):
+    """Candidate angles plus every `step` degrees, per type."""
+    out = {}
+    for i, t in enumerate(problem.types):
+        base = list(t.candidate_angles_deg or [0.0, 90.0, 180.0, 270.0])
+        extra = [k * step for k in range(int(360 / step)) if all(abs(k * step - a) > 1e-6 for a in base)]
+        out[i] = base + (extra if t.kind == "poly" else [])
+    return out
+
+
+def _placeTimed(layout, type_index, set_id, angles, deadline, scorer):
+    """Like Layout.place over many angles, but checks the clock between angles."""
+    best = None
+    for theta in angles:
+        if timeLeft(deadline) <= 0:
+            break
+        found = layout.find(type_index, [theta], scorer=scorer)
+        if found is not None:
+            score = found[1][0] + 1e-9 * found[1][1]
+            if best is None or score < best[0]:
+                best = (score, found)
+    if best is None:
+        return None
+    return layout.add(type_index, set_id, best[1][0], best[1][1])
+
+
+def gapFill(layout, deadline, scorer="bottom_left", order=None):
+    """Idea "lấp khe cuối": try more whole sets with many more angles; pieces may go anywhere."""
+    from ..engine import SCORERS
+
+    score_fn = SCORERS[scorer] if isinstance(scorer, str) else scorer
+    problem = layout.problem
+    sequence = pieceOrder(problem, order)
+    dense = denseAngles(problem)
+    added = 0
+    set_id = 1 + max((p.set_id for p in layout.placed), default=-1)
+    while timeLeft(deadline) > 0:
+        for t in sequence:
+            if _placeTimed(layout, t, set_id, dense[t], deadline, score_fn) is None:
+                layout.removeSet(set_id)
+                return added
+        added += 1
+        set_id += 1
+    return added
+
+
+def solve(
+    problem, deadline, engine="nfp", scorer="bottom_left", pairs=False, order=None, angles=None, restarts=False, gap_fill=False
+):
+    """Greedy B. restarts: re-run with other piece orders while time is left, keep the most sets.
+    gap_fill: after that, try extra sets with dense angles."""
+    import time
+
+    from .common import setCount
+
     layout = Layout(problem, engine=engine)
     sequence = pieceOrder(problem, order)
     if pairs:
@@ -73,7 +135,20 @@ def solve(problem, deadline, engine="nfp", scorer="bottom_left", pairs=False, or
         _pairedFill(layout, sequence, deadline, SCORERS[scorer])
     else:
         fillSets(layout, 0, sequence, deadline, scorer, angles)
-    return layout
-
-
-__all__ = ["STRATEGY_NAME", "STRATEGY_VERSION", "solve", "placeSet"]
+    best = layout
+    if restarts and order is None:
+        t_first = None
+        for key in RESTART_KEYS[1:]:
+            t0 = time.perf_counter()
+            # a restart is only worth it if it can finish: estimate from the first run
+            need = t_first if t_first is not None else 0.0
+            if timeLeft(deadline) <= need * 0.8:
+                break
+            trial = Layout(problem, engine=engine, shapes=layout.shapes, nfp_cache=layout.nfp_cache)
+            fillSets(trial, 0, pieceOrder(problem, _orderBy(problem, key)), deadline, scorer, angles)
+            t_first = time.perf_counter() - t0
+            if setCount(trial) > setCount(best):
+                best = trial
+    if gap_fill and timeLeft(deadline) > 0:
+        gapFill(best, deadline, scorer, order)
+    return best
