@@ -10,6 +10,7 @@ STRATEGY_MODULES = {
     "tiling_a": "tiling_a",
     "hybrid": "hybrid",
     "portfolio": "portfolio",
+    "ai_select": "ai_select",
 }
 
 
