@@ -1,8 +1,8 @@
 """Idea "song song A / B / lai" (brief 04, section 8): run several strategies, keep the best valid one.
 
 Each member runs in its own process with its own deadline (os.cpu_count() decides how many run
-at once). With fewer cores than members, members run one after another in list order and share
-the time by `weights`. Every result goes through the local checker; the most sets wins.
+at once). With fewer cores than members only the first `cores` members run (list order =
+priority). Every result goes through the local checker; the most sets wins.
 
 Options:
     members  list of [strategy name, options dict] (default: DEFAULT_MEMBERS)
@@ -19,7 +19,7 @@ from ..engine import Layout
 from ..output import _formatNumbers
 
 STRATEGY_NAME = "portfolio"
-STRATEGY_VERSION = "001"  # bump when the results of this strategy change
+STRATEGY_VERSION = "002"  # bump when the results of this strategy change
 
 DEFAULT_MEMBERS = [
     ["greedy_b", {"restarts": True, "gap_fill": True}],
@@ -59,13 +59,19 @@ def _rawJson(problem):
     return {"L": problem.L, "W": problem.W, "pieces": pieces}
 
 
-def solve(problem, deadline, members=None, workers=None, weights=None):
+def solve(problem, deadline, members=None, workers=None):
     members = members or DEFAULT_MEMBERS
     raw = _rawJson(problem)
     budget = deadline - time.perf_counter() - CHECK_MARGIN_S
     workers = workers or os.cpu_count() or 1
     results = []
-    if workers >= len(members):
+    # Fewer cores than members: keep only the first `workers` members (list order = priority),
+    # each still gets the full time. Measured on 2 cores: splitting the time lost sets.
+    members = members[: max(1, workers)]
+    if len(members) == 1:
+        name, opts = members[0]
+        results.append((name, _runMember(raw, name, opts, budget)))
+    else:
         with ProcessPoolExecutor(max_workers=len(members)) as pool:
             futures = [pool.submit(_runMember, raw, name, opts, budget) for name, opts in members]
             for (name, _), fut in zip(members, futures, strict=True):
@@ -73,15 +79,6 @@ def solve(problem, deadline, members=None, workers=None, weights=None):
                     results.append((name, fut.result()))
                 except Exception as exc:  # a failing member must not sink the others
                     print(f"portfolio member {name} failed: {exc}")
-    else:
-        weights = weights or [1.0] * len(members)
-        total = sum(weights)
-        for (name, opts), w in zip(members, weights, strict=True):
-            share = budget * w / total
-            try:
-                results.append((name, _runMember(raw, name, opts, share)))
-            except Exception as exc:
-                print(f"portfolio member {name} failed: {exc}")
     best = None
     for name, poses in results:
         layout = layoutFromPoses(problem, poses)
