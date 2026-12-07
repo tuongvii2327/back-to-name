@@ -40,6 +40,8 @@ def main():
             for path in Path(tmp).rglob("*.csv"):
                 with open(path, encoding="utf-8") as handle:
                     rows = list(csv.DictReader(handle))
+                if not rows or "n" not in rows[0] or path.name == args.record.name:
+                    continue  # old artifacts also carried the committed results folder
                 target = args.out / path.name
                 target.write_bytes(path.read_bytes())
                 if path.name in recorded:
