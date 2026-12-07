@@ -45,8 +45,8 @@ def toMarkdown(info, stats, rows):
     lines = [
         f"## Benchmark e{info['engine_version']} s{info['strategy_version']} ({info['strategy']})",
         "",
-        f"engine `{info['engine']}` · scorer `{info['scorer']}` · commit `{info['git_commit']}` · "
-        f"time limit {info['time_limit']} s",
+        f"options `{info.get('options') or info.get('scorer', '')}` · tag `{info.get('tag', '')}` · "
+        f"commit `{info['git_commit']}` · time limit {info['time_limit']} s",
         "",
         "| Metric | Value |",
         "|---|---|",
@@ -67,11 +67,53 @@ def toMarkdown(info, stats, rows):
     return "\n".join(lines) + "\n"
 
 
+RECORD_FIELDS = [
+    "run_at",
+    "strategy",
+    "strategy_version",
+    "engine_version",
+    "git_commit",
+    "options",
+    "tag",
+    "time_limit",
+    "files",
+    "invalid",
+    "n_zero",
+    "n_mean",
+    "n_total",
+    "ratio_mean",
+    "util_mean",
+    "time_mean",
+    "time_max",
+    "over_time_limit",
+    "over_hard_limit",
+    "csv",
+]
+
+
+def recordRun(path, info, stats, csv_name):
+    """Append one line per run to the shared results table (read by the app dashboard)."""
+    row = {
+        k: info.get(k, "")
+        for k in ("run_at", "strategy", "strategy_version", "engine_version", "git_commit", "options", "tag", "time_limit")
+    }
+    row.update({k: (round(v, 4) if isinstance(v, float) else v) for k, v in stats.items() if k in RECORD_FIELDS})
+    row["csv"] = csv_name
+    new = not path.exists()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=RECORD_FIELDS)
+        if new:
+            writer.writeheader()
+        writer.writerow(row)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("parts", type=Path)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--summary", type=Path, default=None)
+    parser.add_argument("--record", type=Path, default=None, help="append one summary row to this CSV (bench_results.csv)")
     args = parser.parse_args()
     rows = readRows(args.parts)
     if not rows:
@@ -81,13 +123,21 @@ def main():
         raise SystemExit(f"mixed version codes in shards: {sorted(codes)}")
     rows.sort(key=lambda r: r["file"])
     info = rows[0]
-    out = args.out.with_name(f"{args.out.stem}_e{info['engine_version']}_s{info['strategy_version']}{args.out.suffix}")
+    stem = (
+        args.out.stem
+        if args.out.stem not in ("bench", "auto")
+        else info["strategy"] + (f"_{info['tag']}" if info.get("tag") else "")
+    )
+    out = args.out.with_name(f"{stem}_e{info['engine_version']}_s{info['strategy_version']}{args.out.suffix}")
     out.parent.mkdir(parents=True, exist_ok=True)
     with open(out, "w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
         writer.writeheader()
         writer.writerows(rows)
-    text = toMarkdown(info, summarize(rows, float(info["time_limit"])), rows)
+    stats = summarize(rows, float(info["time_limit"]))
+    text = toMarkdown(info, stats, rows)
+    if args.record:
+        recordRun(args.record, info, stats, out.name)
     print(text)
     print("wrote", out)
     if args.summary:
