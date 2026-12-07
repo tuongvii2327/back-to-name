@@ -7,6 +7,8 @@ import importlib
 
 STRATEGY_MODULES = {
     "greedy_b": "greedy_b",
+    "tiling_a": "tiling_a",
+    "hybrid": "hybrid",
 }
 
 
