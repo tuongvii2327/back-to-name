@@ -15,3 +15,4 @@ run_at,strategy,strategy_version,engine_version,git_commit,options,tag,time_limi
 2026-12-07 15:03:06,greedy_b,002,002,8f9a3c4,"{""gap_fill"": true}",gapfill,100.0,50,0,0,16.8,840,0.7697,0.7491,59.0494,100.62,8,0,greedy_b_gapfill_e002_s002.csv
 2026-12-07 15:05:50,greedy_b,002,002,8f9a3c4,"{""gap_fill"": true, ""restarts"": true}",restarts_gapfill,100.0,50,0,0,16.82,841,0.7705,0.7498,73.1288,100.62,11,0,greedy_b_restarts_gapfill_e002_s002.csv
 2026-12-07 15:06:08,portfolio,001,002,8f9a3c4,{},default,100.0,50,0,0,16.76,838,0.7643,0.7438,74.0824,90.26,0,0,portfolio_default_e002_s001.csv
+2026-12-07 15:09:30,hybrid,002,002,8f9a3c4,"{""opt_frac"": 0.7, ""optimizer"": ""sa""}",sa_frac70,100.0,50,0,0,16.36,818,0.7469,0.7268,72.3512,86.07,0,0,hybrid_sa_frac70_e002_s002.csv
