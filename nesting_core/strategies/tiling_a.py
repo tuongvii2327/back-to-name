@@ -10,6 +10,8 @@ Ideas (options):
     rot180   pair the cluster with a copy turned 180 deg and tile the pair (idea "xoay 180 xen kẽ")
     stagger  try column shifts f in (0, 1/4, 1/2, 3/4) of dy (idea "lệch hàng")
     turn90   also try the cluster turned by 90 deg
+    optimizer  "none" (default), "sa" or "ga": search piece order / angles of the cluster
+               for opt_frac of the time (brief 05)
 The best lattice over all tried variants is kept (most sets, then least used length).
 """
 
@@ -25,7 +27,7 @@ from ..engine import Layout
 from .common import pieceOrder
 
 STRATEGY_NAME = "tiling_a"
-STRATEGY_VERSION = "001"  # bump when the results of this strategy change
+STRATEGY_VERSION = "002"  # bump when the results of this strategy change
 
 SCAN_STEP = 4.0  # mm, coarse step when searching the smallest free shift
 BISECT_TOL = 0.02  # mm, final precision of a shift (always on the free side)
@@ -216,10 +218,28 @@ def layoutFromTiling(problem, tiling, shapes=None, nfp_cache=None, engine="nfp")
     return layout
 
 
-def solve(problem, deadline, rot180=True, stagger=True, turn90=True, order=None, angles=None):
-    sequence = pieceOrder(problem, order)
-    layout = Layout(problem)
-    tiling = bestTiling(problem, sequence, angles, rot180, stagger, turn90, layout.shapes, layout.nfp_cache)
-    if tiling is None or time.perf_counter() > deadline:
-        return layout
-    return layoutFromTiling(problem, tiling, layout.shapes, layout.nfp_cache)
+def planTiling(problem, deadline, rot180=True, stagger=True, turn90=True, order=None, angles=None, optimizer="none", seed=0):
+    """Best tiling: from the default order, or improved by an optimizer ("sa"/"ga") until the deadline.
+
+    Returns (tiling or None, shapes, nfp_cache).
+    """
+    if optimizer and optimizer != "none":
+        from ..optimize import OPTIMIZERS, ClusterProblem
+
+        cp = ClusterProblem(problem, rot180=rot180, stagger=stagger, turn90=turn90, seed=seed)
+        _, _, tiling = OPTIMIZERS[optimizer](cp, deadline)
+        return tiling, cp.shapes, cp.nfp_cache
+    base = Layout(problem)
+    tiling = bestTiling(problem, pieceOrder(problem, order), angles, rot180, stagger, turn90, base.shapes, base.nfp_cache)
+    return tiling, base.shapes, base.nfp_cache
+
+
+def solve(
+    problem, deadline, rot180=True, stagger=True, turn90=True, order=None, angles=None, optimizer="none", opt_frac=0.85, seed=0
+):
+    t0 = time.perf_counter()
+    opt_deadline = t0 + opt_frac * (deadline - t0)
+    tiling, shapes, nfp_cache = planTiling(problem, opt_deadline, rot180, stagger, turn90, order, angles, optimizer, seed)
+    if tiling is None:
+        return Layout(problem, shapes=shapes, nfp_cache=nfp_cache)
+    return layoutFromTiling(problem, tiling, shapes, nfp_cache)
