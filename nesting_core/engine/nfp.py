@@ -14,6 +14,7 @@ import pyclipper
 
 from .shapes import BOUNDS_SAFETY, SCALE
 
+X_FLOOR_MARGIN = 2.0  # mm; placed hulls ending this far left of x_floor are skipped in the NFP union
 MAX_VERIFY = 30  # candidates checked exactly per angle before giving up
 
 
@@ -59,6 +60,7 @@ def ifpRect(layout, shape):
     y0 = int(np.ceil((-miny + BOUNDS_SAFETY) * SCALE))
     x1 = int(np.floor((layout.L - maxx - BOUNDS_SAFETY) * SCALE))
     y1 = int(np.floor((layout.W - maxy - BOUNDS_SAFETY) * SCALE))
+    x0 = max(x0, int(np.ceil((layout.x_floor - minx) * SCALE)))
     if x0 > x1 or y0 > y1:
         return None
     return x0, y0, x1, y1
@@ -82,7 +84,10 @@ class ForbiddenCache:
         if done == len(layout.placed):
             return union
         clips = []
+        skip_before = layout.x_floor - X_FLOOR_MARGIN
         for placed in layout.placed[done:]:
+            if placed.hull.bounds[2] < skip_before:
+                continue  # cannot reach a piece that must lie right of x_floor
             paths, _ = layout.nfp_cache.get(layout.shapes.get(placed.type_index, placed.theta_deg), shape)
             offset = np.array(placed.center_int, dtype=np.int64)
             clips.extend((p + offset).tolist() for p in paths)
