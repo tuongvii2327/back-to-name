@@ -15,11 +15,46 @@ Solver xếp sơ đồ cắt vải cho IT Hackathon 2026: xếp nhiều bộ m�
 
 ## Cài đặt
 
-<!-- TODO -->
+Cần [uv](https://docs.astral.sh/uv/) và Python 3.12.
+
+```bash
+uv sync                          # solver + test
+uv sync --group ml               # thêm scikit-learn, optuna, gymnasium (train model, Optuna, RL env)
+uv sync --group rl               # thêm sb3-contrib/torch (train RL, chạy trên server)
+uv sync --group app --group ml   # app Streamlit
+```
 
 ## Chạy nhanh
 
-<!-- TODO -->
+```bash
+# Giải một đề: JSON vào -> JSON nộp (luôn qua checker; lỗi thì lùi về tham lam B, rồi lời giải rỗng)
+uv run python -m nesting_core.solve data/raw/train/set_000000.json -o output.json --time 100
+
+# Kiểm tra một lời giải bằng checker nội bộ
+uv run python -m nesting_core.check data/raw/train/set_000000.json output.json
+
+# Benchmark một chiến lược trên tập 50 file cố định
+uv run python -m nesting_core.bench data/raw/train --strategy greedy_b --files configs/eval50.txt --time 100     --workers 4 --opt restarts=true --csv results/bench/greedy_b.csv
+
+# App
+uv run streamlit run app/streamlit_app.py
+```
+
+Chiến lược (`nesting_core/strategies/`, mỗi file có `STRATEGY_NAME`, `STRATEGY_VERSION`):
+
+| Tên | Ý tưởng | Tuỳ chọn chính |
+|---|---|---|
+| `greedy_b` | B – tham lam từng bộ bằng engine NFP | `scorer=hug`, `pairs`, `restarts`, `gap_fill` |
+| `tiling_a` | A – lát gạch một cluster | `rot180`, `stagger`, `turn90`, `optimizer=sa\|ga` |
+| `hybrid` | Lai: lát gạch rồi lấp đuôi bằng B | như `tiling_a` + `backoff` |
+| `portfolio` | Chạy song song nhiều chiến lược, lấy n lớn nhất | `members`, `workers` |
+| `ai_select` | Model 2 chọn chiến lược, Model 1 chọn thứ tự | `ai_angles`, `use_model2` |
+
+Cấu hình nộp: `configs/final_config.json`. Kết quả benchmark: `results/bench_results.csv` (mỗi lần chạy một dòng) và
+CSV chi tiết trong `results/bench/` (tên có hậu tố `_e<engine>_s<chiến lược>`).
+
+Benchmark trên GitHub Actions: workflow **Benchmark** (`bench.yml`, chọn chiến lược, tuỳ chọn, tập file) và
+**Generate data** (`generate.yml`, dữ liệu train). Lấy kết quả về: `uv run python scripts/fetch_bench.py <run id>`.
 
 ## Cấu trúc thư mục
 
@@ -34,14 +69,13 @@ hakathon-iu/
 │   ├── model2_strategy/     # Model chọn chiến lược theo từng bộ test
 │   ├── optuna/              # Dò siêu tham số
 │   └── rl/                  # Nhánh thử nghiệm học tăng cường
-├── app/                   # App demo
-│   ├── backend/           # API gọi solver
-│   └── frontend/          # Giao diện xem và chỉnh sơ đồ
+├── app/                   # App demo (Streamlit): streamlit_app.py, render.py (SVG, DXF)
 ├── data/
 │   ├── raw/               # Dữ liệu train của BTC (không commit)
 │   ├── processed/         # Dữ liệu sinh ra, kết quả chạy (không commit)
 │   └── best_solutions/    # Lời giải tốt nhất cho từng bộ
-├── configs/               # Cấu hình chạy solver, benchmark (YAML)
+├── configs/               # final_config.json, danh sách file eval50 / val200 / gen_files
+├── results/               # Kết quả benchmark (bench_results.csv + CSV chi tiết)
 ├── scripts/               # Script tiện ích: benchmark, sinh dữ liệu, ...
 ├── tests/                 # Test (pytest)
 ├── docs/
@@ -57,7 +91,10 @@ hakathon-iu/
 
 ## Kiểm thử
 
-<!-- TODO -->
+```bash
+uv run pytest
+uv run ruff check
+```
 
 ## Đóng góp
 
