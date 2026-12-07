@@ -100,8 +100,12 @@ def main():
     parser.add_argument("--scorer", default="bottom_left", choices=sorted(SCORERS))
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--csv", type=Path, default=None)
+    parser.add_argument("--shard", default="0/1", help="i/n: run only every n-th file starting at i (for CI)")
+    parser.add_argument("--no-version-suffix", action="store_true", help="write --csv as given (shard parts)")
     args = parser.parse_args()
     files = [args.path] if args.path.is_file() else sorted(args.path.glob("set_*.json"))[: args.limit]
+    shard_i, shard_n = (int(v) for v in args.shard.split("/"))
+    files = files[shard_i::shard_n]
     version = codeVersion()
     run_info = {
         "engine_version": ENGINE_VERSION,
@@ -125,7 +129,10 @@ def main():
             print(" ".join(f"{k}={v}" for k, v in row.items() if k != "first_error"), row["first_error"], flush=True)
     if args.csv:
         rows.sort(key=lambda r: r["file"])
-        out = args.csv.with_name(f"{args.csv.stem}_e{ENGINE_VERSION}_s{STRATEGY_VERSION}{args.csv.suffix}")
+        out = args.csv
+        if not args.no_version_suffix:
+            out = args.csv.with_name(f"{args.csv.stem}_e{ENGINE_VERSION}_s{STRATEGY_VERSION}{args.csv.suffix}")
+        out.parent.mkdir(parents=True, exist_ok=True)
         with open(out, "w", newline="", encoding="utf-8") as handle:
             writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
             writer.writeheader()
