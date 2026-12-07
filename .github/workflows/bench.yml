@@ -1,0 +1,105 @@
+# Engine benchmark on the organizer's 1000 training files, split into parallel shards.
+# Run it by hand: Actions -> "Engine benchmark" -> Run workflow.
+# Output: merged CSV artifact (bench_e<engine>_s<strategy>.csv) + summary table on the run page.
+name: Engine benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      engine:
+        description: Placement engine
+        type: choice
+        options: [nfp, blf]
+        default: nfp
+      scorer:
+        description: Position scorer
+        type: choice
+        options: [bottom_left, hug]
+        default: bottom_left
+      limit:
+        description: Number of files (first N, sorted)
+        default: "1000"
+      time_limit:
+        description: Time limit per file (s)
+        default: "100"
+      shards:
+        description: Parallel jobs (max 20 on the free plan)
+        default: "20"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bench-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      shards: ${{ steps.make.outputs.shards }}
+    steps:
+      - id: make
+        env:
+          SHARDS: ${{ inputs.shards }}
+        run: echo "shards=$(python3 -c 'import json, os; print(json.dumps(list(range(int(os.environ["SHARDS"])))))')" >> "$GITHUB_OUTPUT"
+
+  run:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen
+      - name: Get training data
+        run: |
+          git clone --depth 1 https://github.com/miqua2308/ITHackathon.git /tmp/dataset
+          mkdir -p data/raw
+          cp -r /tmp/dataset/train data/raw/train
+          ls data/raw/train | wc -l
+      - name: Run shard ${{ matrix.shard }}
+        env:
+          LIMIT: ${{ inputs.limit }}
+          ENGINE: ${{ inputs.engine }}
+          SCORER: ${{ inputs.scorer }}
+          TIME_LIMIT: ${{ inputs.time_limit }}
+          SHARD: ${{ matrix.shard }}/${{ inputs.shards }}
+          PART: parts/part_${{ matrix.shard }}.csv
+        run: |
+          uv run python scripts/engine_smoke.py data/raw/train \
+            --limit "$LIMIT" --engine "$ENGINE" --scorer "$SCORER" \
+            --time "$TIME_LIMIT" --workers "$(nproc)" \
+            --shard "$SHARD" --csv "$PART" --no-version-suffix
+      - uses: actions/upload-artifact@v4
+        with:
+          name: part-${{ matrix.shard }}
+          path: parts/
+          retention-days: 3
+
+  merge:
+    needs: run
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: part-*
+          path: parts
+          merge-multiple: true
+      - name: Merge and summarize
+        run: |
+          uv run python scripts/merge_bench.py parts --out results/bench.csv --summary summary.md
+          cat summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bench-results
+          path: results/
+          retention-days: 90
