@@ -1,0 +1,32 @@
+[project]
+name = "hakathon-iu"
+version = "0.1.0"
+description = "IT Hackathon 2026 - xếp sơ đồ cắt vải (fabric nesting)"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "numpy>=2.0",
+    "shapely>=2.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.8",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 130
+target-version = "py312"
+extend-exclude = ["data", "app/frontend"]
+
+[tool.ruff.lint]
+# E/W: style, F: pyflakes, I: import order, B: bugbear, UP: modern syntax
+select = ["E", "W", "F", "I", "B", "UP"]
+# Functions use camelCase by team convention, so pep8-naming (N) stays off.
+
+[tool.ruff.format]
+quote-style = "double"
