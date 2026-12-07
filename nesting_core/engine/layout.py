@@ -1,0 +1,171 @@
+"""Layout: placed pieces plus a one-piece-at-a-time placement API (brief 03, section 1).
+
+layout = Layout(problem, engine="nfp")
+placement = layout.place(type_index, set_id)      # commits on success, None if no room
+layout.removeSet(set_id)                           # drop a partial set
+records = layout.toPlacements()                    # output JSON records
+"""
+
+from dataclasses import dataclass
+
+import numpy as np
+import shapely
+from shapely import affinity
+
+from ..check import GAP
+from ..geometry import circleDistance, polygonCircleDistance
+from ..preprocess import placementFromPose
+from .blf import findBlf
+from .nfp import ForbiddenCache, NfpCache, findNfp
+from .scoring import bottomLeft
+from .shapes import SCALE, ShapeCache
+
+CLEARANCE = 1e-7  # mm kept above the gap in the exact check
+BOUNDS_EPS = 1e-9  # mm tolerance on fabric bounds in the exact check
+
+
+@dataclass
+class Placement:
+    type_index: int
+    set_id: int
+    theta_deg: float
+    center: tuple[float, float]
+    center_int: tuple[int, int]
+    hull: object  # placed hull (shapely), world coordinates
+    true_poly: object  # placed true piece (shapely), world coordinates
+    true_xy: np.ndarray | None  # placed true vertices for polygons
+    radius: float | None
+
+
+class Layout:
+    ENGINES = {"nfp": findNfp, "blf": findBlf}
+
+    def __init__(self, problem, engine="nfp", shapes=None, nfp_cache=None):
+        self.problem = problem
+        self.L = problem.L
+        self.W = problem.W
+        self.engine = engine
+        self.shapes = shapes if shapes is not None else ShapeCache(problem)
+        self.nfp_cache = nfp_cache if nfp_cache is not None else NfpCache()
+        self.placed = []
+        self.forbidden = ForbiddenCache()
+        self._hull_bounds = np.empty((0, 4))
+        self._true_bounds = np.empty((0, 4))
+        self.stats = {"place_calls": 0, "clipper_s": 0.0, "candidates": 0, "rejected": 0}
+
+    # ---------- queries ----------
+
+    def hullHits(self, shape, center):
+        """True when the hull at center overlaps any placed hull."""
+        if not self.placed:
+            return False
+        minx, miny, maxx, maxy = shape.hull.bounds
+        b = self._hull_bounds
+        mask = (b[:, 0] <= maxx + center[0]) & (b[:, 2] >= minx + center[0])
+        mask &= (b[:, 1] <= maxy + center[1]) & (b[:, 3] >= miny + center[1])
+        idx = np.flatnonzero(mask)
+        if len(idx) == 0:
+            return False
+        hull = affinity.translate(shape.hull, center[0], center[1])
+        others = [self.placed[i].hull for i in idx]
+        return bool(shapely.intersects(hull, others).any())
+
+    def isFree(self, shape, center):
+        """Exact check with the TRUE shape: inside the fabric and >= GAP from every placed piece."""
+        cx, cy = center
+        minx, miny, maxx, maxy = shape.bounds
+        if minx + cx < -BOUNDS_EPS or miny + cy < -BOUNDS_EPS:
+            return False
+        if maxx + cx > self.L + BOUNDS_EPS or maxy + cy > self.W + BOUNDS_EPS:
+            return False
+        if not self.placed:
+            return True
+        b = self._true_bounds
+        reach = GAP + CLEARANCE
+        mask = (b[:, 0] < maxx + cx + reach) & (b[:, 2] > minx + cx - reach)
+        mask &= (b[:, 1] < maxy + cy + reach) & (b[:, 3] > miny + cy - reach)
+        idx = np.flatnonzero(mask)
+        if len(idx) == 0:
+            return True
+        piece = self.problem.types[shape.type_index]
+        if piece.kind == "circle":
+            for i in idx:
+                other = self.placed[i]
+                if other.radius is not None:
+                    d = circleDistance(center, piece.radius, other.center, other.radius)
+                else:
+                    d = polygonCircleDistance(other.true_xy, center, piece.radius)
+                if d < reach:
+                    return False
+            return True
+        mine = affinity.translate(shape.true_poly, cx, cy)
+        my_xy = None
+        poly_others = []
+        for i in idx:
+            other = self.placed[i]
+            if other.radius is not None:
+                if my_xy is None:
+                    my_xy = np.asarray(mine.exterior.coords)[:-1]
+                if polygonCircleDistance(my_xy, other.center, other.radius) < reach:
+                    return False
+            else:
+                poly_others.append(other.true_poly)
+        if poly_others and float(shapely.distance(mine, poly_others).min()) < reach:
+            return False
+        return True
+
+    # ---------- updates ----------
+
+    def find(self, type_index, angles=None, scorer=bottomLeft, x_major=True):
+        """Best (theta_deg, center) for one piece without committing it, or None."""
+        if angles is None:
+            angles = self.problem.types[type_index].candidate_angles_deg or [0.0, 90.0, 180.0, 270.0]
+        return self.ENGINES[self.engine](self, type_index, angles, scorer, x_major)
+
+    def add(self, type_index, set_id, theta_deg, center):
+        shape = self.shapes.get(type_index, theta_deg)
+        piece = self.problem.types[type_index]
+        hull = affinity.translate(shape.hull, center[0], center[1])
+        true_poly = affinity.translate(shape.true_poly, center[0], center[1])
+        true_xy = None if piece.kind == "circle" else np.asarray(true_poly.exterior.coords)[:-1]
+        center_int = (int(round(center[0] * SCALE)), int(round(center[1] * SCALE)))
+        placement = Placement(
+            type_index,
+            set_id,
+            shape.theta_deg,
+            (float(center[0]), float(center[1])),
+            center_int,
+            hull,
+            true_poly,
+            true_xy,
+            piece.radius if piece.kind == "circle" else None,
+        )
+        tb = np.array(shape.bounds) + np.array([center[0], center[1], center[0], center[1]])
+        self.placed.append(placement)
+        self._hull_bounds = np.vstack([self._hull_bounds, hull.bounds])
+        self._true_bounds = np.vstack([self._true_bounds, tb])
+        return placement
+
+    def place(self, type_index, set_id, angles=None, scorer=bottomLeft, x_major=True):
+        """Find and commit the best pose for one piece; None if it does not fit."""
+        self.stats["place_calls"] += 1
+        found = self.find(type_index, angles, scorer, x_major)
+        if found is None:
+            return None
+        return self.add(type_index, set_id, found[0], found[1])
+
+    def removeSet(self, set_id):
+        keep = [i for i, p in enumerate(self.placed) if p.set_id != set_id]
+        self.placed = [self.placed[i] for i in keep]
+        self.forbidden.clear()
+        self._hull_bounds = self._hull_bounds[keep].reshape(-1, 4)
+        self._true_bounds = self._true_bounds[keep].reshape(-1, 4)
+
+    # ---------- output ----------
+
+    def toPlacements(self):
+        """Output records computed from the original vertices."""
+        return [placementFromPose(self.problem.types[p.type_index], p.set_id, p.theta_deg, p.center) for p in self.placed]
+
+    def usedLength(self):
+        return float(self._true_bounds[:, 2].max()) if self.placed else 0.0
