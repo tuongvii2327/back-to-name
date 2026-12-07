@@ -100,10 +100,10 @@ jobs:
           merge-multiple: true
       - name: Merge and summarize
         run: |
-          uv run python scripts/merge_bench.py parts --out results/auto.csv --summary summary.md
+          uv run python scripts/merge_bench.py parts --out bench-out/auto.csv --summary summary.md
           cat summary.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: bench-results
-          path: results/
+          path: bench-out/
           retention-days: 90
