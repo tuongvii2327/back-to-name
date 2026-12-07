@@ -1,0 +1,9 @@
+{
+  "valid": false,
+  "n": 0,
+  "WA": 9000000.0,
+  "error_types": [
+    "bounds"
+  ],
+  "demo_result": "TODO: fill in after loading into the web demo"
+}
