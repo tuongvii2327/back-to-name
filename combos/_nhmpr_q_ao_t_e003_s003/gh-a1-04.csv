@@ -1,0 +1,2 @@
+combo,engine_version,strategy,strategy_version,git_commit,run_at,options,tag,time_limit,workers,host,cpu_count,file,valid,n,n_layout,n_max,WA,util,time_s,place_ms,errors,first_error
+NhmprQAoT,003,tiling_a,tiling_a:003,3d80794,2026-12-08 08:22:33,"{""bitmap"": false, ""engine"": ""nfp"", ""hug"": false, ""multires"": false, ""optimizer"": ""ga_sa"", ""pairs"": false, ""rot180"": true, ""stagger"": true}",,100.0,1,gh-a1-04,4,set_000011.json,True,8,8,11,2641278.2101,0.7065,150.04,150043.9,0,
