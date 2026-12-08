@@ -142,3 +142,28 @@ def test_strip_packs_more_sets_and_stays_valid():
     report = check(data, {"placements": _formatNumbers(layout.toPlacements())})
     assert report["valid"], report["errors"][:3]
     assert report["n"] >= layout.stats["strip_start_n"] >= 1
+
+
+def test_strip_pairs_expand_to_valid_pieces():
+    """strip with pre-joined pairs: every pair expands back to two pieces, output stays valid."""
+    import json
+    import time
+
+    from nesting_core.checker import check
+    from nesting_core.output import _formatNumbers
+    from nesting_core.preprocess import loadProblem
+    from nesting_core.strategies import getStrategy
+    from nesting_core.strategies.strip import makeUnits
+
+    data = {
+        "L": 400,
+        "W": 120,
+        "pieces": [{"id": "L", "quantity": 2, "vertices": [[0, 0], [60, 0], [60, 20], [20, 20], [20, 60], [0, 60]]}],
+    }
+    problem = loadProblem(json.loads(json.dumps(data)))
+    units = makeUnits(problem, pairs=True)
+    assert sum(len(m) * c for _, c, m in units) == 2
+    layout = getStrategy("strip").solve(problem, time.perf_counter() + 20, tries=2, pairs=True)
+    report = check(data, {"placements": _formatNumbers(layout.toPlacements())})
+    assert report["valid"], report["errors"][:3]
+    assert report["n"] >= 1
