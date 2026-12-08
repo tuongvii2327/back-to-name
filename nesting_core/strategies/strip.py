@@ -13,6 +13,7 @@ Options:
                  that is still the next one is tried again with a new seed
     angles       None = free rotation; or a list of allowed angles in degrees
     angle_step   e.g. 90 -> angles 0, 90, 180, 270 (overrides angles)
+    early_stop   let sparrow stop before its time is up (default False: use all of it)
     transpose    pack along the 1500 mm side (strip L high) instead of along the 6000 mm side
     seed         first sparrow seed
 """
@@ -28,7 +29,7 @@ from .common import setCount
 from .portfolio import _rawJson, layoutFromPoses
 
 STRATEGY_NAME = "strip"
-STRATEGY_VERSION = "003"  # bump when the results of this strategy change
+STRATEGY_VERSION = "004"  # bump when the results of this strategy change
 
 SEPARATION_MM = GAP + 5e-4  # sparrow's minimum distance between items: a little more than the 1 mm gap
 CIRCLE_SIDES = 64
@@ -47,7 +48,7 @@ def _shape(piece):
     return [(float(x), float(y)) for x, y in list(piece.poly.exterior.coords)[:-1]]
 
 
-def packSets(problem, n, seconds, seed=0, angles=None, workers=None, angle_step=None, transpose=False):
+def packSets(problem, n, seconds, seed=0, angles=None, workers=None, angle_step=None, transpose=False, early_stop=False):
     """(strip length sparrow reached, poses [(type, set_id, theta, center)]) for all pieces of n sets.
     transpose: the strip is L high and grows along W; the layout is turned -90 deg back onto the fabric
     (a rotation, never a mirror). The returned length is then compared with W instead of L."""
@@ -69,6 +70,7 @@ def packSets(problem, n, seconds, seed=0, angles=None, workers=None, angle_step=
         min_items_separation=SEPARATION_MM,
         seed=seed,
         num_workers=workers or cpuCount(),
+        early_termination=early_stop,  # False: sparrow uses all the seconds it gets
     )
     solution = instance.solve(config)
     seen = [0] * len(problem.types)
@@ -107,7 +109,18 @@ def _valid(problem, layout, raw):
     return report["valid"], report["n"]
 
 
-def solve(problem, deadline, b_frac=0.05, start_ratio=0.8, tries=4, angles=None, angle_step=None, transpose=False, seed=0):
+def solve(
+    problem,
+    deadline,
+    b_frac=0.05,
+    start_ratio=0.8,
+    tries=4,
+    angles=None,
+    angle_step=None,
+    transpose=False,
+    early_stop=False,
+    seed=0,
+):
     """Guess n, pack, and move n by what the strip length says: n_next ~ n * L / length.
     Each attempt gets an equal share of the time left over the attempts left."""
     from . import getStrategy
@@ -128,7 +141,9 @@ def solve(problem, deadline, b_frac=0.05, start_ratio=0.8, tries=4, angles=None,
         # the next n: never below best + 1; a failed n is tried again (new seed, more time) when it is the next one
         n = max(min(n, failed - 1), best_n + 1)
         seconds = left if k >= tries - 1 else max(MIN_TRY_S, left / (tries - k))
-        length, poses = packSets(problem, n, seconds, seed + k, angles, angle_step=angle_step, transpose=transpose)
+        length, poses = packSets(
+            problem, n, seconds, seed + k, angles, angle_step=angle_step, transpose=transpose, early_stop=early_stop
+        )
         k += 1
         print(f"strip: n={n} length={length:.1f} (limit {limit}) in {seconds:.0f} s", flush=True)
         kept, sets = truncate(problem, poses)  # also a failed attempt gives whole sets
