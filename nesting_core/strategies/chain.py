@@ -42,6 +42,7 @@ STRATEGY_NAME = "chain"
 STRATEGY_VERSION = "001"  # bump when the results of this strategy change
 
 SHELF_GAP_MM = 3.0  # spacing of the pieces put in the free column (more than the 1 mm gap)
+WIDTH_PAD_MM = 5.0  # warm-start strip width above our own extent (sparrow may inflate outlines a little)
 TOO_LONG = 1.06  # a layout longer than this times L drops one set instead of squeezing again
 
 
@@ -76,13 +77,13 @@ def _addColumn(problem, units, placed, n_sets):
     """Placed items plus the items of n_sets more sets, stacked in columns right of the layout (angle 0)."""
     out = [dict(p) for p in placed]
     x0 = _width(units, placed) + SHELF_GAP_MM
-    y, col_w = 0.0, 0.0
+    y, col_w = SHELF_GAP_MM, 0.0
     for k, (outline, count, _) in enumerate(units):
         minx, miny, maxx, maxy = Polygon(outline).bounds
         for _ in range(count * n_sets):
             h, w = maxy - miny, maxx - minx
-            if y + h > problem.W:
-                x0, y, col_w = x0 + col_w + SHELF_GAP_MM, 0.0, 0.0
+            if y + h > problem.W - SHELF_GAP_MM:
+                x0, y, col_w = x0 + col_w + SHELF_GAP_MM, SHELF_GAP_MM, 0.0
             out.append({"item_id": k, "transformation": {"rotation": 0.0, "translation": [x0 - minx, y - miny]}})
             y += h + SHELF_GAP_MM
             col_w = max(col_w, w)
@@ -119,7 +120,7 @@ def _run(binary, instance, units, placed, seconds, seed):
             data = {
                 "instance": instance,
                 "solution": {
-                    "strip_width": _width(units, placed) + 1e-3,
+                    "strip_width": _width(units, placed) + WIDTH_PAD_MM,
                     "layout": {"container_id": 0, "placed_items": placed, "density": 0.0},
                     "density": 0.0,
                     "run_time_sec": 0,
@@ -128,7 +129,14 @@ def _run(binary, instance, units, placed, seconds, seed):
         path = Path(tmp) / "input.json"
         path.write_text(json.dumps(data), encoding="utf-8")
         cmd = [binary, "-i", str(path), "-t", str(max(int(seconds), 1)), "-s", str(seed), "--workers", str(cpuCount())]
-        subprocess.run(cmd, cwd=tmp, capture_output=True, text=True, check=True, timeout=seconds + 120)
+        done = subprocess.run(cmd, cwd=tmp, capture_output=True, text=True, timeout=seconds + 120)
+        if done.returncode != 0:
+            log = (
+                (Path(tmp) / "output" / "log.txt").read_text(encoding="utf-8", errors="replace")
+                if (Path(tmp) / "output" / "log.txt").exists()
+                else ""
+            )
+            raise ValueError(f"sparrow exit {done.returncode}: {(done.stderr or '')[-600:]} {log[-600:]}")
         out = json.loads((Path(tmp) / "output" / "final_sets.json").read_text(encoding="utf-8"))
     sol = out["solution"]
     return float(sol["strip_width"]), sol["layout"]["placed_items"]
