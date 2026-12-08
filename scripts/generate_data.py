@@ -88,13 +88,16 @@ def pairRows(problem, layout, file_name, rng):
     pos = set()
     for a, b in itertools.combinations(first, 2):
         if a.true_poly.distance(b.true_poly) <= PAIR_TOUCH_MM:
+            if a.type_index > b.type_index:  # same key order as ml.predict.pairScores (type a <= type b)
+                a, b = b, a
             pos.add((a.type_index, b.type_index, round((b.theta_deg - a.theta_deg) % 360.0 / 15.0) % 24))
     types = sorted({p.type_index for p in first})
     neg = set()
     for _ in range(3 * max(len(pos), 1)):
         if len(types) < 1:
             break
-        cand = (rng.choice(types), rng.choice(types), rng.randrange(24))
+        ta, tb = sorted((rng.choice(types), rng.choice(types)))
+        cand = (ta, tb, rng.randrange(24))
         if cand not in pos:
             neg.add(cand)
     for label, group in ((1, pos), (0, neg)):

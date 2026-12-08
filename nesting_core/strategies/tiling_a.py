@@ -268,8 +268,9 @@ def _rowGap(forbid, dx, shift, height, width):
         s = max(s0, 1e-3)
         if s > s1:
             continue
-        # two rows up must also be clear
-        if all(_isFree(forbid, 2 * shift + k * dx, 2 * s) for k in range(-span, span + 1)):
+        # rows m = 2, 3, ... up must also be clear while m * dy is below the cluster height
+        rows_up = range(2, int((height + 2.0) // s) + 2)
+        if all(_isFree(forbid, m * shift + k * dx, m * s) for m in rows_up for k in range(-span - m, span + 1)):
             return s
     return height + 2.0
 

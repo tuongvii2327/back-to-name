@@ -188,9 +188,14 @@ class Layout:
         return self.add(type_index, set_id, found[0], center)
 
     def tighten(self, shape, center):
-        """Slide a pose found on coarse hulls down, then left, while the TRUE shape stays free."""
+        """Slide a pose found on coarse hulls down, then left, while the TRUE shape stays free
+        (never past x_floor / y_floor)."""
+        minx, miny = shape.bounds[0], shape.bounds[1]
         for dx, dy in ((0.0, -1.0), (-1.0, 0.0), (0.0, -1.0)):
-            lo, hi = 0.0, TIGHTEN_REACH_MM
+            room = center[0] + minx - self.x_floor if dx else center[1] + miny - self.y_floor
+            lo, hi = 0.0, min(TIGHTEN_REACH_MM, max(room, 0.0))
+            if hi <= 0.0:
+                continue
             if self.isFree(shape, (center[0] + dx * hi, center[1] + dy * hi)):
                 lo = hi
             else:
