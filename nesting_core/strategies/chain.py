@@ -1,0 +1,190 @@
+"""Warm-started sparrow chain: add one set at a time to a layout that is already tight.
+
+The strategy `strip` asks sparrow (through spyrrow) for n + 1 sets from scratch, so the n sets it had already
+packed tightly are thrown away. This strategy calls the sparrow command line tool, which can start from a given
+solution (warm start):
+
+    1. cold start: pack n0 sets (a guess from n_max), keep the result;
+    2. it fits in L: keep the layout, put the pieces of one more set in a free column right of it, and let sparrow
+       squeeze that layout (exploration + compression) for `step_s` seconds;
+    3. it does not fit: start again from sparrow's own last layout for the same n (more squeezing time), or
+       drop one set (its right-most pieces) when it was far too long.
+
+Every attempt also gives the whole sets that lie inside the fabric (strip.truncate), checked by the checker.
+The sparrow binary comes from env SPARROW_BIN (built from github.com/JeroenGar/sparrow, MIT); without it the
+strategy falls back to `strip`.
+
+Options:
+    angle_step   allowed angles 0, step, ... (default 90)
+    first_frac   share of the time for the cold start
+    step_s       seconds of each warm step
+    start_ratio  cold start n = start_ratio * n_max
+    seed         sparrow seed
+"""
+
+import json
+import math
+import os
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+from shapely import affinity
+from shapely.geometry import Polygon
+
+from ..constants import cpuCount
+from .common import setCount
+from .portfolio import _rawJson, layoutFromPoses
+from .strip import SEPARATION_MM, _valid, makeUnits, truncate
+
+STRATEGY_NAME = "chain"
+STRATEGY_VERSION = "001"  # bump when the results of this strategy change
+
+SHELF_GAP_MM = 3.0  # spacing of the pieces put in the free column (more than the 1 mm gap)
+TOO_LONG = 1.06  # a layout longer than this times L drops one set instead of squeezing again
+
+
+def _instance(problem, units, n, angle_step):
+    items = []
+    for k, (outline, count, _) in enumerate(units):
+        rotation = {"mode": "stepped", "step": float(angle_step)} if angle_step else {"mode": "continuous"}
+        items.append(
+            {
+                "id": k,
+                "orientation": {"rotation": rotation},
+                "shape": {"type": "simple_polygon", "data": outline},
+                "demand": count * n,
+            }
+        )
+    return {"name": "sets", "min_item_separation": SEPARATION_MM, "items": items, "strip_height": float(problem.W)}
+
+
+def _bounds(outline, rotation, translation):
+    poly = affinity.rotate(Polygon(outline), rotation, origin=(0, 0))
+    minx, miny, maxx, maxy = poly.bounds
+    return minx + translation[0], miny + translation[1], maxx + translation[0], maxy + translation[1]
+
+
+def _width(units, placed):
+    return max(
+        _bounds(units[p["item_id"]][0], p["transformation"]["rotation"], p["transformation"]["translation"])[2] for p in placed
+    )
+
+
+def _addColumn(problem, units, placed, n_sets):
+    """Placed items plus the items of n_sets more sets, stacked in columns right of the layout (angle 0)."""
+    out = [dict(p) for p in placed]
+    x0 = _width(units, placed) + SHELF_GAP_MM
+    y, col_w = 0.0, 0.0
+    for k, (outline, count, _) in enumerate(units):
+        minx, miny, maxx, maxy = Polygon(outline).bounds
+        for _ in range(count * n_sets):
+            h, w = maxy - miny, maxx - minx
+            if y + h > problem.W:
+                x0, y, col_w = x0 + col_w + SHELF_GAP_MM, 0.0, 0.0
+            out.append({"item_id": k, "transformation": {"rotation": 0.0, "translation": [x0 - minx, y - miny]}})
+            y += h + SHELF_GAP_MM
+            col_w = max(col_w, w)
+    return out
+
+
+def _dropSet(units, placed, counts):
+    """Remove the right-most items of one set (counts[k] items of unit k)."""
+    left = dict(counts)
+    order = sorted(
+        range(len(placed)),
+        key=lambda i: (
+            -_bounds(
+                units[placed[i]["item_id"]][0],
+                placed[i]["transformation"]["rotation"],
+                placed[i]["transformation"]["translation"],
+            )[2]
+        ),
+    )
+    drop = set()
+    for i in order:
+        k = placed[i]["item_id"]
+        if left.get(k, 0) > 0:
+            left[k] -= 1
+            drop.add(i)
+    return [p for i, p in enumerate(placed) if i not in drop]
+
+
+def _run(binary, instance, units, placed, seconds, seed):
+    """Run the sparrow CLI (warm start when placed is given); returns (width, placed items of its result)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        data = instance
+        if placed is not None:
+            data = {
+                "instance": instance,
+                "solution": {
+                    "strip_width": _width(units, placed) + 1e-3,
+                    "layout": {"container_id": 0, "placed_items": placed, "density": 0.0},
+                    "density": 0.0,
+                    "run_time_sec": 0,
+                },
+            }
+        path = Path(tmp) / "input.json"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        cmd = [binary, "-i", str(path), "-t", str(max(int(seconds), 1)), "-s", str(seed), "--workers", str(cpuCount())]
+        subprocess.run(cmd, cwd=tmp, capture_output=True, text=True, check=True, timeout=seconds + 120)
+        out = json.loads((Path(tmp) / "output" / "final_sets.json").read_text(encoding="utf-8"))
+    sol = out["solution"]
+    return float(sol["strip_width"]), sol["layout"]["placed_items"]
+
+
+def _poses(units, placed):
+    poses = []
+    for p in placed:
+        theta = float(p["transformation"]["rotation"])
+        u, v = (float(x) for x in p["transformation"]["translation"])
+        c, s = math.cos(math.radians(theta)), math.sin(math.radians(theta))
+        for t, d_theta, (dx, dy) in units[p["item_id"]][2]:
+            poses.append((t, 0, (theta + d_theta) % 360.0, (u + c * dx - s * dy, v + s * dx + c * dy)))
+    return poses
+
+
+def solve(problem, deadline, angle_step=90, first_frac=0.4, step_s=300, start_ratio=0.8, seed=0):
+    from . import getStrategy
+
+    binary = os.environ.get("SPARROW_BIN")
+    if not binary or not Path(binary).exists():
+        return getStrategy("strip").solve(problem, deadline, angle_step=angle_step, tries=3, seed=seed)
+    t0 = time.perf_counter()
+    raw = _rawJson(problem)
+    units = makeUnits(problem)
+    counts = {k: c for k, (_, c, _) in enumerate(units)}
+    best = getStrategy("greedy_b").solve(problem, t0 + min(0.03 * (deadline - t0), 30.0))
+    best_n = setCount(best)
+    start_n = best_n
+    n = max(best_n + 1, math.floor(start_ratio * problem.n_max))
+    placed, k = None, 0
+    while best_n < problem.n_max:
+        left = deadline - time.perf_counter() - 5.0
+        if left < 10:
+            break
+        seconds = min(left, first_frac * (deadline - t0)) if placed is None else min(left, step_s)
+        try:
+            width, result = _run(binary, _instance(problem, units, n, angle_step), units, placed, seconds, seed + k)
+        except (subprocess.SubprocessError, OSError, KeyError, ValueError) as exc:
+            print(f"chain: sparrow failed ({exc}); stopping", flush=True)
+            break
+        k += 1
+        print(f"chain: n={n} width={width:.1f} (L={problem.L}) in {seconds:.0f} s{' warm' if placed else ''}", flush=True)
+        kept, sets = truncate(problem, _poses(units, result))
+        if sets > best_n:
+            layout = layoutFromPoses(problem, kept)
+            ok, got = _valid(problem, layout, raw)
+            if ok and got > best_n:
+                best, best_n = layout, got
+        if width <= problem.L:  # fits: one more set, starting from this tight layout
+            n += 1
+            placed = _addColumn(problem, units, result, 1)
+        elif width > TOO_LONG * problem.L and n - 1 > best_n:  # far too long: one set less
+            n -= 1
+            placed = _dropSet(units, result, counts)
+        else:  # close: squeeze the same n again from sparrow's own layout
+            placed = result
+    best.stats.update(chain_start_n=start_n, chain_n=best_n)
+    return best

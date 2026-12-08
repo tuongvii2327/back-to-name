@@ -29,6 +29,9 @@ on:
       workers:
         description: Files run at once per job (0 = number of cores; use 1 for portfolio)
         default: "0"
+      sparrow:
+        description: "Build the sparrow CLI (strategy chain needs it): git commit of JeroenGar/sparrow, empty = no"
+        default: ""
 
 permissions:
   contents: read
@@ -62,6 +65,16 @@ jobs:
           mkdir -p data/raw
           cp -r /tmp/dataset/train data/raw/train
           ls data/raw/train | wc -l
+      - name: Build sparrow CLI
+        if: inputs.sparrow != ''
+        env:
+          SPARROW_REF: ${{ inputs.sparrow }}
+        run: |
+          rustup toolchain install stable --profile minimal
+          git clone https://github.com/JeroenGar/sparrow.git /tmp/sparrow
+          git -C /tmp/sparrow checkout "$SPARROW_REF"
+          cargo build --release --manifest-path /tmp/sparrow/Cargo.toml -p sparrow-cli --bin sparrow
+          echo "SPARROW_BIN=/tmp/sparrow/target/release/sparrow" >> "$GITHUB_ENV"
       - name: Run shard ${{ matrix.shard }}
         env:
           STRATEGY: ${{ inputs.strategy }}

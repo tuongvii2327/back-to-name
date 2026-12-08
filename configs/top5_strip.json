@@ -1,0 +1,10 @@
+{
+  "note": "Top 5 label-generation configs on configs/hard9.txt (GitHub Actions, 4 vCPU, branch exp/strip-90), metric sum(n)/sum(n_max); n_max total 205. Old best (portfolio, 100 s) = 0.7805. Best per file over every run = 174/205 = 0.849.",
+  "top5": [
+    {"rank": 1, "strategy": "strip", "strategy_version": "004", "options": {"angle_step": 90, "tries": 3, "seed": 0}, "time_limit": 3600, "n": 173, "ratio": 0.8439, "run": 48074460795},
+    {"rank": 2, "strategy": "strip", "strategy_version": "004", "options": {"angle_step": 90, "tries": 3, "seed": 200}, "time_limit": 3600, "n": 173, "ratio": 0.8439, "run": 48078614649},
+    {"rank": 3, "strategy": "strip", "strategy_version": "004", "options": {"angle_step": 90, "tries": 3}, "time_limit": 1200, "n": 172, "ratio": 0.839, "run": 48074451936},
+    {"rank": 4, "strategy": "strip", "strategy_version": "007", "options": {"angle_step": 90, "tries": 3, "prebuffer": true}, "time_limit": 1200, "n": 172, "ratio": 0.839, "run": 48103576960},
+    {"rank": 5, "strategy": "strip", "strategy_version": "004", "options": {"angle_step": 45, "tries": 3}, "time_limit": 3600, "n": 172, "ratio": 0.839, "run": 48074469096}
+  ]
+}
