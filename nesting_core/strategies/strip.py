@@ -13,6 +13,7 @@ Options:
                  that is still the next one is tried again with a new seed
     angles       None = free rotation; or a list of allowed angles in degrees
     angle_step   e.g. 90 -> angles 0, 90, 180, 270 (overrides angles)
+    fill_frac    share of the time for filling the holes with one more set (our NFP engine, many angles)
     early_stop   let sparrow stop before its time is up (default False: use all of it)
     transpose    pack along the 1500 mm side (strip L high) instead of along the 6000 mm side
     seed         first sparrow seed
@@ -29,7 +30,7 @@ from .common import setCount
 from .portfolio import _rawJson, layoutFromPoses
 
 STRATEGY_NAME = "strip"
-STRATEGY_VERSION = "004"  # bump when the results of this strategy change
+STRATEGY_VERSION = "005"  # bump when the results of this strategy change
 
 SEPARATION_MM = GAP + 5e-4  # sparrow's minimum distance between items: a little more than the 1 mm gap
 CIRCLE_SIDES = 64
@@ -104,6 +105,22 @@ def truncate(problem, poses):
     return out, sets
 
 
+def _fillHoles(problem, layout, n, deadline, raw):
+    """Our NFP engine tries to put whole extra sets into the holes left by sparrow (pieces anywhere, many
+    angles). Kept only when the checker agrees. Returns (layout, sets)."""
+    from .greedy_b import gapFill
+
+    poses = [(p.type_index, p.set_id, p.theta_deg, p.center) for p in layout.placed]
+    added = gapFill(layout, deadline)
+    print(f"strip: hole filling added {added} set(s)", flush=True)
+    if added:
+        ok, got = _valid(problem, layout, raw)
+        if ok and got > n:
+            return layout, got
+        return layoutFromPoses(problem, poses), n  # the filled layout failed the checker: back to the packed one
+    return layout, n
+
+
 def _valid(problem, layout, raw):
     report = check(raw, {"placements": _formatNumbers(layout.toPlacements())})
     return report["valid"], report["n"]
@@ -119,6 +136,7 @@ def solve(
     angle_step=None,
     transpose=False,
     early_stop=False,
+    fill_frac=0.15,
     seed=0,
 ):
     """Guess n, pack, and move n by what the strip length says: n_next ~ n * L / length.
@@ -127,6 +145,8 @@ def solve(
 
     t0 = time.perf_counter()
     raw = _rawJson(problem)
+    fill_s = fill_frac * (deadline - t0)  # kept for the final "one more set in the holes" step
+    pack_deadline = deadline - fill_s
     best = getStrategy("greedy_b").solve(problem, t0 + min(b_frac * (deadline - t0), B_MAX_S))
     best_n = setCount(best)
     start_n = best_n
@@ -135,7 +155,7 @@ def solve(
     n = max(best_n + 1, math.floor(start_ratio * problem.n_max))
     k = 0
     while best_n < problem.n_max:
-        left = deadline - time.perf_counter() - 2.0
+        left = pack_deadline - time.perf_counter() - 2.0
         if left < MIN_TRY_S:
             break
         # the next n: never below best + 1; a failed n is tried again (new seed, more time) when it is the next one
@@ -158,5 +178,8 @@ def solve(
             failed = n
             n = math.floor(n * limit / length)
     best = best if best is not None else Layout(problem)
-    best.stats.update(strip_start_n=start_n, strip_n=best_n)
+    packed_n = best_n
+    if fill_s > 1 and best_n < problem.n_max:
+        best, best_n = _fillHoles(problem, best, best_n, deadline - 1.0, raw)
+    best.stats.update(strip_start_n=start_n, strip_n=packed_n, fill_n=best_n)
     return best
