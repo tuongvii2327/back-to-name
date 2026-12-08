@@ -21,6 +21,8 @@ Options:
     early_stop   let sparrow stop before its time is up (default False: use all of it)
     transpose    pack along the 1500 mm side (strip L high) instead of along the 6000 mm side
     seed         first sparrow seed
+    sp_<name>    any StripPackingConfig field (sp_iter_no_imprv_limit=400, sp_poly_simpl_tolerance=0, ...);
+                 sp_nc_dist / sp_nc_area: narrow concavity closing; sp_expl_frac: exploration share of the time
 """
 
 import math
@@ -101,6 +103,7 @@ def packSets(
     early_stop=False,
     units=None,
     prebuffer=False,
+    sparrow=None,
 ):
     """(strip length sparrow reached, poses [(type, 0, theta, center)]) for all pieces of n sets.
     transpose: the strip is L high and grows along W; the layout is turned -90 deg back onto the fabric
@@ -118,8 +121,21 @@ def packSets(
             items.append(spyrrow.Item(str(k), outline, demand=count * n, allowed_orientations=angles))
     grow = 2 * HALF_GAP_MM if prebuffer else 0.0  # grown outlines may stick out of the fabric by half the gap
     instance = spyrrow.StripPackingInstance("sets", float(problem.L if transpose else problem.W) + grow, items)
+    tuned = dict(sparrow or {})
+    expl_frac = tuned.pop("expl_frac", None)
+    if "nc_dist" in tuned or "nc_area" in tuned:  # close narrow concavities (sparrow CLI uses 0.01, 0.01)
+        tuned["narrow_concavity_cutoff"] = (float(tuned.pop("nc_dist", 0.01)), float(tuned.pop("nc_area", 0.01)))
+    if expl_frac:
+        timing = {
+            "total_computation_time": None,
+            "exploration_time": max(int(seconds * expl_frac), 1),
+            "compression_time": max(int(seconds * (1 - expl_frac)), 1),
+        }
+    else:
+        timing = {"total_computation_time": max(int(seconds), 1)}
     config = spyrrow.StripPackingConfig(
-        total_computation_time=max(int(seconds), 1),
+        **timing,
+        **tuned,
         min_items_separation=None if prebuffer else SEPARATION_MM,
         seed=seed,
         num_workers=workers or cpuCount(),
@@ -190,6 +206,7 @@ def solve(
     pairs=False,
     prebuffer=False,
     seed=0,
+    **sparrow_kw,
 ):
     """Guess n, pack, and move n by what the strip length says: n_next ~ n * L / length.
     Each attempt gets an equal share of the time left over the attempts left."""
@@ -225,6 +242,7 @@ def solve(
             early_stop=early_stop,
             units=units,
             prebuffer=prebuffer,
+            sparrow={k[3:]: v for k, v in sparrow_kw.items() if k.startswith("sp_")},
         )
         k += 1
         print(f"strip: n={n} length={length:.1f} (limit {limit}) in {seconds:.0f} s", flush=True)
