@@ -19,12 +19,14 @@ Options:
     first_frac   share of the time for the cold start
     step_s       seconds of each warm step
     start_ratio  cold start n = start_ratio * n_max
+    kick_frac    ruin & recreate when stuck: window width as a share of L (0 = off)
     seed         sparrow seed
 """
 
 import json
 import math
 import os
+import random
 import subprocess
 import tempfile
 import time
@@ -39,10 +41,11 @@ from .portfolio import _rawJson, layoutFromPoses
 from .strip import SEPARATION_MM, _valid, makeUnits, truncate
 
 STRATEGY_NAME = "chain"
-STRATEGY_VERSION = "001"  # bump when the results of this strategy change
+STRATEGY_VERSION = "002"  # bump when the results of this strategy change
 
 SHELF_GAP_MM = 3.0  # spacing of the pieces put in the free column (more than the 1 mm gap)
 WIDTH_PAD_MM = 5.0  # warm-start strip width above our own extent (sparrow may inflate outlines a little)
+KICK_MIN_GAIN_MM = 2.0  # a squeeze that gains less than this counts as stuck
 TOO_LONG = 1.06  # a layout longer than this times L drops one set instead of squeezing again
 
 
@@ -73,21 +76,35 @@ def _width(units, placed):
     )
 
 
-def _addColumn(problem, units, placed, n_sets):
-    """Placed items plus the items of n_sets more sets, stacked in columns right of the layout (angle 0)."""
+def _addColumn(problem, units, placed, n_sets=0, extra_ids=()):
+    """Placed items plus the items of n_sets more sets (and the units in extra_ids), stacked in columns right of
+    the layout at angle 0."""
     out = [dict(p) for p in placed]
+    ids = [k for k, (_, count, _) in enumerate(units) for _ in range(count * n_sets)] + list(extra_ids)
     x0 = _width(units, placed) + SHELF_GAP_MM
     y, col_w = SHELF_GAP_MM, 0.0
-    for k, (outline, count, _) in enumerate(units):
-        minx, miny, maxx, maxy = Polygon(outline).bounds
-        for _ in range(count * n_sets):
-            h, w = maxy - miny, maxx - minx
-            if y + h > problem.W - SHELF_GAP_MM:
-                x0, y, col_w = x0 + col_w + SHELF_GAP_MM, SHELF_GAP_MM, 0.0
-            out.append({"item_id": k, "transformation": {"rotation": 0.0, "translation": [x0 - minx, y - miny]}})
-            y += h + SHELF_GAP_MM
-            col_w = max(col_w, w)
+    for k in ids:
+        minx, miny, maxx, maxy = Polygon(units[k][0]).bounds
+        h, w = maxy - miny, maxx - minx
+        if y + h > problem.W - SHELF_GAP_MM:
+            x0, y, col_w = x0 + col_w + SHELF_GAP_MM, SHELF_GAP_MM, 0.0
+        out.append({"item_id": k, "transformation": {"rotation": 0.0, "translation": [x0 - minx, y - miny]}})
+        y += h + SHELF_GAP_MM
+        col_w = max(col_w, w)
     return out
+
+
+def _kick(problem, units, placed, rng, frac):
+    """Ruin & recreate: take every item whose centre lies in a random window of width frac * L out of the layout
+    and stack it in a column at the right end; sparrow then has to rebuild that region."""
+    width = _width(units, placed)
+    w = frac * problem.L
+    a = rng.uniform(0.0, max(width - w, 0.0))
+    keep, moved = [], []
+    for p in placed:
+        x0, _, x1, _ = _bounds(units[p["item_id"]][0], p["transformation"]["rotation"], p["transformation"]["translation"])
+        (moved if a <= (x0 + x1) / 2 <= a + w else keep).append(p)
+    return _addColumn(problem, units, keep, 0, [p["item_id"] for p in moved]), len(moved)
 
 
 def _dropSet(units, placed, counts):
@@ -153,7 +170,7 @@ def _poses(units, placed):
     return poses
 
 
-def solve(problem, deadline, angle_step=90, first_frac=0.4, step_s=300, start_ratio=0.8, seed=0):
+def solve(problem, deadline, angle_step=90, first_frac=0.4, step_s=300, start_ratio=0.8, kick_frac=0.0, seed=0):
     from . import getStrategy
 
     binary = os.environ.get("SPARROW_BIN")
@@ -168,6 +185,8 @@ def solve(problem, deadline, angle_step=90, first_frac=0.4, step_s=300, start_ra
     start_n = best_n
     n = max(best_n + 1, math.floor(start_ratio * problem.n_max))
     placed, k = None, 0
+    best_width, best_result = math.inf, None
+    rng = random.Random(seed)
     while best_n < problem.n_max:
         left = deadline - time.perf_counter() - 5.0
         if left < 10:
@@ -189,10 +208,19 @@ def solve(problem, deadline, angle_step=90, first_frac=0.4, step_s=300, start_ra
         if width <= problem.L:  # fits: one more set, starting from this tight layout
             n += 1
             placed = _addColumn(problem, units, result, 1)
+            best_width, best_result = math.inf, None
         elif width > TOO_LONG * problem.L and n - 1 > best_n:  # far too long: one set less
             n -= 1
             placed = _dropSet(units, result, counts)
-        else:  # close: squeeze the same n again from sparrow's own layout
-            placed = result
+            best_width, best_result = math.inf, None
+        else:  # close: squeeze again; when squeezing stopped helping, kick the best layout of this n
+            if width < best_width - KICK_MIN_GAIN_MM:
+                best_width, best_result = width, result
+                placed = result
+            elif kick_frac > 0:
+                placed, moved = _kick(problem, units, best_result or result, rng, kick_frac)
+                print(f"chain: kick moved {moved} items", flush=True)
+            else:
+                placed = result
     best.stats.update(chain_start_n=start_n, chain_n=best_n)
     return best

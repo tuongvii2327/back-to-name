@@ -14,6 +14,7 @@ STRATEGY_MODULES = {
     "best_of": "best_of",
     "strip": "strip",
     "chain": "chain",
+    "split": "split",
 }
 
 
