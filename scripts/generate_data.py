@@ -29,7 +29,7 @@ import numpy as np  # noqa: E402
 
 from ml.features import FEATURE_VERSION, PIECE_FEATURES, candidateFeatures, pieceRows, setFeatures  # noqa: E402
 from nesting_core.bench import gitCommit, listFiles  # noqa: E402
-from nesting_core.check import check  # noqa: E402
+from nesting_core.checker import check  # noqa: E402
 from nesting_core.engine import ENGINE_VERSION  # noqa: E402
 from nesting_core.output import _formatNumbers  # noqa: E402
 from nesting_core.preprocess import loadProblem  # noqa: E402

@@ -19,7 +19,7 @@ import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
-from nesting_core.check import check
+from nesting_core.checker import check
 from nesting_core.engine import ENGINE_VERSION, SCORERS, Layout
 from nesting_core.engine.shapes import SIMPLIFY_TOL
 from nesting_core.output import _formatNumbers

@@ -137,7 +137,7 @@ def test_hug_scorer_valid_and_counts_contact():
 
 @pytest.mark.parametrize("options", [{"bitmap": True}, {"multires": True}, {"bitmap": True, "multires": True}])
 def test_engine_options_valid(options):
-    from nesting_core.check import check as runCheck
+    from nesting_core.checker import check as runCheck
     from nesting_core.strategies.common import fillSets, pieceOrder
 
     data = makeInput([{"id": "L", "quantity": 2, "vertices": L_SHAPE}, {"id": "sq", "quantity": 2, "vertices": SQUARE}], 300, 120)

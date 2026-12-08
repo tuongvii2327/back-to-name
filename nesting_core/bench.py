@@ -16,7 +16,7 @@ import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
-from .check import check
+from .checker import check
 from .engine import ENGINE_VERSION
 from .output import _formatNumbers
 from .preprocess import loadProblem

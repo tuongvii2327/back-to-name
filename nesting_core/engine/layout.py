@@ -12,7 +12,7 @@ import numpy as np
 import shapely
 from shapely import affinity
 
-from ..check import GAP
+from ..checker import GAP
 from ..geometry import circleDistance, polygonCircleDistance
 from ..preprocess import placementFromPose
 from .bitmap import OccupancyGrid, corePoints

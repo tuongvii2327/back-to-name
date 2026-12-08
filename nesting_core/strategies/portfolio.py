@@ -21,7 +21,7 @@ import os
 import time
 from concurrent.futures import ProcessPoolExecutor
 
-from ..check import check
+from ..checker import check
 from ..engine import Layout
 from ..output import _formatNumbers
 

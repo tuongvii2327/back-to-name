@@ -14,7 +14,7 @@ import numpy as np
 from shapely import affinity
 from shapely.geometry import Point, Polygon
 
-from .check import GAP
+from .checker import GAP
 from .output import circlePlacement, polygonPlacement
 
 OFFSET_MARGIN = 1e-3  # extra buffer to cover chord error of the round buffer (mm)

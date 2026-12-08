@@ -14,7 +14,7 @@ import sys
 import time
 from pathlib import Path
 
-from .check import check
+from .checker import check
 from .output import _formatNumbers
 from .preprocess import loadProblem
 from .strategies import getStrategy

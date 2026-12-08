@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT))
 import threading  # noqa: E402
 
 from app.render import interactiveSvg, layoutDxf, pieceBounds  # noqa: E402
-from nesting_core.check import check  # noqa: E402
+from nesting_core.checker import check  # noqa: E402
 from nesting_core.output import _formatNumbers  # noqa: E402
 from nesting_core.preprocess import loadProblem  # noqa: E402
 from nesting_core.strategies import STRATEGY_MODULES, getStrategy  # noqa: E402

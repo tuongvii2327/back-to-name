@@ -19,7 +19,7 @@ import shapely
 from shapely import affinity
 from shapely.geometry import MultiPolygon
 
-from .check import GAP
+from .checker import GAP
 from .engine.nfp import NfpCache
 from .engine.shapes import SCALE, ShapeCache
 

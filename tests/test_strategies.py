@@ -6,7 +6,7 @@ import time
 import pytest
 
 from nesting_core.bench import parseOptions
-from nesting_core.check import check
+from nesting_core.checker import check
 from nesting_core.output import _formatNumbers
 from nesting_core.preprocess import loadProblem
 from nesting_core.strategies import STRATEGY_MODULES, getStrategy

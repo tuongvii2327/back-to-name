@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 
 from nesting_core.bench import listFiles
-from nesting_core.check import check
+from nesting_core.checker import check
 from nesting_core.output import _formatNumbers
 from nesting_core.preprocess import loadProblem
 from nesting_core.strategies import getStrategy
