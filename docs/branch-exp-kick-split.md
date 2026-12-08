@@ -18,6 +18,10 @@ hoặc đổi kích thước bài. Mục tiêu người dùng: n/n_max = 0,91 tr
 | top 1 trước nhánh (strip 90°, 3600 s) | 0,8439 |
 | kick20 (run 48129341280) | 0,8390 (172) |
 | polish0 (run 48129742032, chain kick 0.1, lưu lời giải) | 0,8390 (172) |
+| kick10 (run 48129332552) | 0,8390 (172) |
+| split2 (run 48129349797) | 0,8098 (166) |
+| split3 (run 48129356823) | 0,8049 (165) |
+| polish1 (run 48156001200, warm từ polish0) | 0,8390 (172), từng file y hệt polish0 |
 
 ## Trạng thái khi bàn giao (2026-12-08, ~19:00 UTC)
 
@@ -37,3 +41,5 @@ Các run đang chạy / xếp hàng trên Actions (chưa có kết quả khi bà
 
 
 Ghi chú 2026-12-08 20:40 UTC: proxy của phiên cloud chặn tải artifact (blob.core.windows.net), nên đọc n từ log job (`gh run view <id> --log | grep file=`). Đã chạy polish1 (run 48156001200, warm từ polish0).
+
+Kết luận 2026-12-08: kick, split và polish tích luỹ đều không vượt 173; polish1 không thêm bộ nào so với polish0 (hội tụ). Chia tấm vải làm kết quả tệ hơn (mất khe ghép giữa các phần).
