@@ -12,6 +12,7 @@ Options:
     tries        attempts (each gets an equal share of the time left)
     angles       None = free rotation; or a list of allowed angles in degrees
     angle_step   e.g. 90 -> angles 0, 90, 180, 270 (overrides angles)
+    transpose    pack along the 1500 mm side (strip L high) instead of along the 6000 mm side
     seed         first sparrow seed
 """
 
@@ -44,8 +45,10 @@ def _shape(piece):
     return [(float(x), float(y)) for x, y in list(piece.poly.exterior.coords)[:-1]]
 
 
-def packSets(problem, n, seconds, seed=0, angles=None, workers=None, angle_step=None):
-    """(strip length sparrow reached, poses [(type, set_id, theta, center)]) for all pieces of n sets."""
+def packSets(problem, n, seconds, seed=0, angles=None, workers=None, angle_step=None, transpose=False):
+    """(strip length sparrow reached, poses [(type, set_id, theta, center)]) for all pieces of n sets.
+    transpose: the strip is L high and grows along W; the layout is turned -90 deg back onto the fabric
+    (a rotation, never a mirror). The returned length is then compared with W instead of L."""
     import spyrrow
 
     if angle_step:  # 0, step, 2 * step, ... (step divides 360)
@@ -58,7 +61,7 @@ def packSets(problem, n, seconds, seed=0, angles=None, workers=None, angle_step=
             spyrrow.Item(str(i), _shape(t), demand=t.quantity * n, allowed_orientations=angles)
             for i, t in enumerate(problem.types)
         ]
-    instance = spyrrow.StripPackingInstance("sets", float(problem.W), items)
+    instance = spyrrow.StripPackingInstance("sets", float(problem.L if transpose else problem.W), items)
     config = spyrrow.StripPackingConfig(
         total_computation_time=max(int(seconds), 1),
         min_items_separation=SEPARATION_MM,
@@ -72,7 +75,11 @@ def packSets(problem, n, seconds, seed=0, angles=None, workers=None, angle_step=
         t = int(item.id)
         set_id = seen[t] // problem.types[t].quantity
         seen[t] += 1
-        poses.append((t, set_id, float(item.rotation) % 360.0, (float(item.translation[0]), float(item.translation[1]))))
+        u, v = float(item.translation[0]), float(item.translation[1])
+        if transpose:  # turn the whole strip by -90 deg: (u, v) -> (v, width - u)
+            poses.append((t, set_id, (float(item.rotation) - 90.0) % 360.0, (v, float(solution.width) - u)))
+        else:
+            poses.append((t, set_id, float(item.rotation) % 360.0, (u, v)))
     return float(solution.width), poses
 
 
@@ -81,7 +88,7 @@ def _valid(problem, layout, raw):
     return report["valid"], report["n"]
 
 
-def solve(problem, deadline, b_frac=0.05, start_ratio=0.8, tries=4, angles=None, angle_step=None, seed=0):
+def solve(problem, deadline, b_frac=0.05, start_ratio=0.8, tries=4, angles=None, angle_step=None, transpose=False, seed=0):
     """Guess n, pack, and move n by what the strip length says: n_next ~ n * L / length.
     Each attempt gets an equal share of the time left over the attempts left."""
     from . import getStrategy
@@ -99,17 +106,18 @@ def solve(problem, deadline, b_frac=0.05, start_ratio=0.8, tries=4, angles=None,
         if n <= best_n or left < MIN_TRY_S:
             break
         seconds = max(MIN_TRY_S, left / (tries - k))
-        length, poses = packSets(problem, n, seconds, seed + k, angles, angle_step=angle_step)
-        print(f"strip: n={n} length={length:.1f} (L={problem.L}) in {seconds:.0f} s", flush=True)
-        if length <= problem.L:
+        length, poses = packSets(problem, n, seconds, seed + k, angles, angle_step=angle_step, transpose=transpose)
+        limit = problem.W if transpose else problem.L
+        print(f"strip: n={n} length={length:.1f} (limit {limit}) in {seconds:.0f} s", flush=True)
+        if length <= limit:
             layout = layoutFromPoses(problem, poses)
             ok, got = _valid(problem, layout, raw)
             if ok and got > best_n:
                 best, best_n = layout, got
-            n = max(best_n + 1, math.floor(n * problem.L / length))
+            n = max(best_n + 1, math.floor(n * limit / length))
         else:
             failed = n
-            n = min(n - 1, math.floor(n * problem.L / length))
+            n = min(n - 1, math.floor(n * limit / length))
     best = best if best is not None else Layout(problem)
     best.stats.update(strip_start_n=start_n, strip_n=best_n)
     return best
