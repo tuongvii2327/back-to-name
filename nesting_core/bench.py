@@ -18,6 +18,8 @@ is done; a run that is stopped and started again skips the files already in the 
 """
 
 import argparse
+import os
+import platform
 import csv
 import json
 import subprocess
@@ -33,6 +35,11 @@ from .output import _formatNumbers
 from .preprocess import loadProblem
 from .strategies import getStrategy
 from .strategies.common import setCount
+
+
+def hostInfo():
+    """Machine label stored in every row: results of time-limited runs depend on CPU speed."""
+    return {"host": os.environ.get("BENCH_HOST", platform.node()), "cpu_count": os.cpu_count()}
 
 
 def gitCommit():
@@ -172,6 +179,7 @@ def runCode(code, files, time_override, workers, tag="", out_dir=COMBO_DIR):
         "tag": tag,
         "time_limit": time_limit,
         "workers": workers,
+        **hostInfo(),
     }
     out = Path(out_dir) / f"{code}_e{ENGINE_VERSION}_s{version}.csv"
     return runBatch(files, name, options, time_limit, workers, run_info, out)
@@ -224,6 +232,7 @@ def main(argv=None):
         "tag": args.tag,
         "time_limit": time_limit,
         "workers": args.workers,
+        **hostInfo(),
     }
     out = None
     if args.csv:
