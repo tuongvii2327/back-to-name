@@ -46,8 +46,8 @@ Chiến lược (`nesting_core/strategies/`, mỗi file có `STRATEGY_NAME`, `ST
 |---|---|---|
 | `greedy_b` | B – tham lam từng bộ bằng engine NFP | `scorer=hug`, `pairs`, `restarts`, `gap_fill` |
 | `tiling_a` | A – lát gạch một cluster | `rot180`, `stagger`, `turn90`, `optimizer=sa\|ga` |
-| `hybrid` | Lai: lát gạch rồi lấp đuôi bằng B | như `tiling_a` + `backoff` |
-| `portfolio` | Chạy song song nhiều chiến lược, lấy n lớn nhất | `members`, `workers` |
+| `hybrid` | Lai: lát gạch rồi lấp đuôi và mép trên bằng B | như `tiling_a` + `backoff` |
+| `portfolio` | Chạy song song B và một cluster tối ưu dùng chung cho A + lai, lấy n lớn nhất | `b_options`, `cluster_options`, `workers`, `weights` |
 | `ai_select` | Model 2 chọn chiến lược, Model 1 chọn thứ tự | `ai_angles`, `use_model2` |
 
 Cấu hình nộp: `configs/final_config.json`. Kết quả benchmark: `results/bench_results.csv` (mỗi lần chạy một dòng) và

@@ -23,6 +23,7 @@ CONFIG_DIR = Path(__file__).resolve().parents[1] / "configs"
 DEFAULT_CONFIG = CONFIG_DIR / "final_config.json"
 LONG_CONFIG = CONFIG_DIR / "long_config.json"  # plan "chế độ chạy lâu" (5-10 min), for data generation
 FALLBACK = {"strategy": "greedy_b", "options": {}}
+FINAL_CHECK_S = 2.0  # time kept for the final checker run and writing the output
 
 
 def loadConfig(path):
@@ -37,7 +38,7 @@ def solveJson(data, config, time_limit=None):
     limit = time_limit or float(config.get("time_limit", 100))
     problem = loadProblem(json.loads(json.dumps(data)))
     for attempt in (config, FALLBACK):
-        remaining = limit - (time.perf_counter() - t0)
+        remaining = limit - FINAL_CHECK_S - (time.perf_counter() - t0)
         if remaining <= 1:
             break
         layout = getStrategy(attempt["strategy"]).solve(problem, time.perf_counter() + remaining, **attempt.get("options", {}))

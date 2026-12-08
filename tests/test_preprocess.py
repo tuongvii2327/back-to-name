@@ -1,6 +1,7 @@
 """Tests for nesting_core.preprocess (brief 02, section 6)."""
 
 import math
+import os
 from pathlib import Path
 
 import pytest
@@ -8,7 +9,7 @@ import pytest
 from nesting_core import check
 from nesting_core.preprocess import OFFSET_DISTANCE, loadProblem, placedShape, placementFromPose
 
-TRAIN_DIR = Path(__file__).resolve().parents[1] / "data" / "raw" / "train"
+TRAIN_DIR = Path(os.environ.get("NESTING_TRAIN_DIR", Path(__file__).resolve().parents[1] / "data" / "raw" / "train"))
 TRAIN_FILES = sorted(TRAIN_DIR.glob("set_*.json"))
 needs_data = pytest.mark.skipif(not TRAIN_FILES, reason="train data not present")
 

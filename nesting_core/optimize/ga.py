@@ -10,12 +10,14 @@ GA_POPULATION = 12
 GA_TOURNAMENT = 3
 GA_ELITE = 2
 GA_MUTATION = 0.4
+GA_RANDOM_SHARE = 0.2  # plan section 4: keep about 20 % random genomes for diversity
 
 
 def runGa(cluster_problem, deadline, seeds=None, population=GA_POPULATION):
     """Best (fitness, genome, tiling) found before the deadline."""
     rng = cluster_problem.rng
-    pop = [cluster_problem.defaultGenome()] + list(seeds or [])
+    max_seeds = max(population - 1 - int(round(GA_RANDOM_SHARE * population)), 0)
+    pop = [cluster_problem.defaultGenome()] + list(seeds or [])[:max_seeds]
     while len(pop) < population:
         pop.append(cluster_problem.randomGenome())
     scored = []

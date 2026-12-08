@@ -270,8 +270,10 @@ name = "hakathon-iu"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "joblib" },
     { name = "numpy" },
     { name = "pyclipper" },
+    { name = "scikit-learn" },
     { name = "shapely" },
 ]
 
@@ -297,8 +299,10 @@ rl = [
 
 [package.metadata]
 requires-dist = [
+    { name = "joblib", specifier = ">=1.6.0" },
     { name = "numpy", specifier = ">=2.0" },
     { name = "pyclipper", specifier = ">=1.4.0" },
+    { name = "scikit-learn", specifier = ">=1.9.1" },
     { name = "shapely", specifier = ">=2.0" },
 ]
 

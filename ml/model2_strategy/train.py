@@ -38,13 +38,6 @@ def familyN(row, fam):
     return int(row[f"n_{FAMILY_ARM[fam]}"])
 
 
-def splitByFile(rows, val_frac=0.2, seed=2026):
-    rng = np.random.default_rng(seed)
-    idx = rng.permutation(len(rows))
-    cut = int(len(rows) * (1 - val_frac))
-    return [rows[i] for i in idx[:cut]], [rows[i] for i in idx[cut:]]
-
-
 def makeModel():
     from sklearn.ensemble import RandomForestClassifier
 

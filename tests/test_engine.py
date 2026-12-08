@@ -1,5 +1,6 @@
 """Tests for nesting_core.engine (brief 03)."""
 
+import os
 from pathlib import Path
 
 import pytest
@@ -9,7 +10,7 @@ from nesting_core.engine import Layout
 from nesting_core.output import _formatNumbers
 from nesting_core.preprocess import loadProblem
 
-TRAIN_DIR = Path(__file__).resolve().parents[1] / "data" / "raw" / "train"
+TRAIN_DIR = Path(os.environ.get("NESTING_TRAIN_DIR", Path(__file__).resolve().parents[1] / "data" / "raw" / "train"))
 TRAIN_FILES = sorted(TRAIN_DIR.glob("set_*.json"))
 needs_data = pytest.mark.skipif(not TRAIN_FILES, reason="train data not present")
 
