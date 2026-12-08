@@ -46,3 +46,9 @@ Thumbs.db
 # Local AI assistant context (not shared)
 .claude/
 CLAUDE.md
+
+# combination runs (results live in the `results` branch)
+results_repo/
+results/combos/
+results/combo_logs/
+results/combos_summary.csv
