@@ -117,15 +117,15 @@ def _run(binary, instance, units, placed, seconds, seed):
     with tempfile.TemporaryDirectory() as tmp:
         data = instance
         if placed is not None:
-            data = {
-                "instance": instance,
-                "solution": {
+            data = dict(  # sparrow's ExtSPOutput: the instance fields flattened next to "solution"
+                instance,
+                solution={
                     "strip_width": _width(units, placed) + WIDTH_PAD_MM,
                     "layout": {"container_id": 0, "placed_items": placed, "density": 0.0},
                     "density": 0.0,
                     "run_time_sec": 0,
                 },
-            }
+            )
         path = Path(tmp) / "input.json"
         path.write_text(json.dumps(data), encoding="utf-8")
         cmd = [binary, "-i", str(path), "-t", str(max(int(seconds), 1)), "-s", str(seed), "--workers", str(cpuCount())]
