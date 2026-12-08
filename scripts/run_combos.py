@@ -1,16 +1,20 @@
 """Run many combination codes AT THE SAME TIME; each code runs its files one after another.
 
-    uv run python scripts/run_combos.py data/raw/train --codes jobs/local.txt --slots 12
-    uv run python scripts/run_combos.py data/raw/train --codes jobs/gh_03.txt --slots 4 --stop-after 19800
+Shared queue (every machine of the team, results in the `results` branch, docs/chay-to-hop.md):
+
+    uv run python scripts/run_combos.py data/raw/train --queue --runner local-1 --sync-dir ../results_repo
+
+Fixed list of codes, results in results/combos/ only:
+
+    uv run python scripts/run_combos.py data/raw/train --codes my_codes.txt --slots 12
 
 Every code is one `nesting_core.bench --code <code> --workers 1` process (files in sequence, so the
 time a strategy gets does not depend on how many files run beside it). A code that starts its own
-processes (portfolio, best_of) takes 2 or 3 of the `slots`. Results: results/combos/<code>_e.._s...csv
-(one row per file: n, n_max, WA, time) and a total line in results/combos/logs/<code>.log. A run that is
-stopped (--stop-after or killed) continues where it left off when started again.
+processes (portfolio, best_of) takes 2 or 3 of the `slots`.
 
-With --sync-dir the CSVs live in a clone of the `results` branch under --job and are pushed every
---sync-every minutes and at the end, so every machine's results end up in one branch.
+Stopping is always safe: Ctrl+C (or --stop-after) stops the running codes, pushes every row that is
+done and gives unfinished codes back to the queue; the next run (here or on any machine) goes on
+from the first file without a row.
 """
 
 import argparse
@@ -27,6 +31,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from nesting_core.combo import configFromSwitches, switchesFromCode  # noqa: E402
 
 POLL_S = 2.0
+IDLE_WAIT_S = 120.0  # queue mode: wait this long before asking again when no code fits
 
 
 def slotsFor(code):
@@ -39,10 +44,38 @@ def slotsFor(code):
     return 1
 
 
+def csvName(code):
+    from nesting_core.engine import ENGINE_VERSION
+    from nesting_core.strategies import getStrategy
+
+    name, _, _ = configFromSwitches(switchesFromCode(code))
+    return f"{code}_e{ENGINE_VERSION}_s{getStrategy(name).STRATEGY_VERSION}.csv"
+
+
+def queueOrder(engines):
+    """Every distinct code, heaviest first (long codes must start early)."""
+    from list_combos import estimateSeconds
+
+    from nesting_core.combo import allCodes, uniqueCodes
+
+    every = allCodes(engines)
+    same = uniqueCodes(every)
+    return sorted((c for c in every if c not in same), key=lambda c: (-estimateSeconds(c) * slotsFor(c), c))
+
+
+def fileNames(args):
+    from nesting_core.bench import listFiles
+
+    return [Path(f).name for f in listFiles(args.path, args.limit, "0/1", args.files)]
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("path", type=Path, help="folder with set_*.json")
-    parser.add_argument("--codes", type=Path, required=True, help="text file, one code per line")
+    parser.add_argument("--codes", type=Path, default=None, help="text file, one code per line (with --queue: only these)")
+    parser.add_argument("--queue", action="store_true", help="take codes from the shared queue (needs --sync-dir)")
+    parser.add_argument("--runner", default=None, help="queue: unique name of this runner, e.g. colab-an-1")
+    parser.add_argument("--engines", default="NB", help="queue: engine letters to take (N, B or NB)")
     parser.add_argument("--slots", type=int, default=os.cpu_count() or 1, help="CPU cores to fill")
     parser.add_argument("--files", default=None, help="text file with the file names (default: every set_*.json)")
     parser.add_argument("--limit", type=int, default=0)
@@ -50,60 +83,118 @@ def main(argv=None):
     parser.add_argument("--stop-after", type=float, default=None, help="whole run budget in seconds")
     parser.add_argument("--out-dir", type=Path, default=ROOT / "results" / "combos")
     parser.add_argument("--sync-dir", type=Path, default=None, help="clone of the `results` branch (scripts/sync_results.py)")
-    parser.add_argument("--job", default="local/job", help="folder inside --sync-dir for this runner, e.g. gh/a1/job_03")
-    parser.add_argument("--sync-every", type=float, default=20.0, help="minutes between pushes")
+    parser.add_argument("--job", default=None, help="--codes mode: folder inside --sync-dir, e.g. local/l1")
+    parser.add_argument("--sync-every", type=float, default=10.0, help="minutes between pushes")
     args = parser.parse_args(argv)
-    sync = None
+    if not args.queue and args.codes is None:
+        parser.error("give --queue (shared queue) or --codes (fixed list)")
+    if args.queue and not (args.sync_dir and args.runner):
+        parser.error("--queue needs --sync-dir and --runner")
+    sync = queue = None
     if args.sync_dir:
         import sync_results as sync
 
         sync.clone(args.sync_dir)
-        args.out_dir = args.sync_dir / args.job
-    last_sync = time.perf_counter()
-    codes = [c.strip() for c in args.codes.read_text(encoding="utf-8").split() if c.strip()]
-    queue = sorted(codes, key=lambda c: -slotsFor(c))  # heavy codes first so they do not wait at the end
-    # logs stay out of the results branch (they repeat the CSV rows)
-    logs = (ROOT / "results" / "combo_logs" / args.job) if sync else args.out_dir / "logs"
+        args.out_dir = args.sync_dir / ("combos" if args.queue else (args.job or "local"))
+    if args.queue:
+        from combo_queue import ComboQueue
+
+        order = queueOrder(args.engines)
+        if args.codes:
+            only = set(args.codes.read_text(encoding="utf-8").split())
+            order = [c for c in order if c in only]
+        staging = ROOT / "results" / "combo_staging" / args.runner
+        queue = ComboQueue(args.sync_dir, args.runner, order, fileNames(args), lambda c: csvName(c)[: -len(".csv")], staging)
+        waiting = []
+    else:
+        codes = [c.strip() for c in args.codes.read_text(encoding="utf-8").split() if c.strip()]
+        waiting = sorted(codes, key=lambda c: -slotsFor(c))  # heavy codes first so they do not wait at the end
+    tag = args.runner or args.job or "local"
+    logs = ROOT / "results" / "combo_logs" / tag.replace("/", "_")  # logs stay out of the results branch
     logs.mkdir(parents=True, exist_ok=True)
     started = time.perf_counter()
-    running = []  # (code, slots, process, log handle)
-    print(f"{len(codes)} codes, {args.slots} slots", flush=True)
-    while queue or running:
+    last_sync = time.perf_counter()
+    next_ask = 0.0
+    running = []  # [code, slots, process, log handle]
+    print(f"runner {tag}: {args.slots} slots, " + ("shared queue" if queue else f"{len(waiting)} codes"), flush=True)
+
+    def launch(code, need, left):
+        cmd = [sys.executable, "-m", "nesting_core.bench", str(args.path), "--code", code, "--workers", "1"]
+        files = args.files
+        if queue:  # only the files no runner has finished yet; rows go to this runner's own CSV
+            files = logs / f"{code}.files.txt"
+            files.write_text("".join(f"{name}\n" for name in queue.todoFiles(code)), encoding="utf-8")
+            queue.myCsv(code).parent.mkdir(parents=True, exist_ok=True)
+            cmd += ["--out-csv", str(queue.myCsv(code))]
+        else:
+            cmd += ["--out-dir", str(args.out_dir)]
+        limit = None if queue else (args.limit or None)
+        extra = (("--files", files), ("--limit", limit), ("--time", args.time), ("--stop-after", left))
+        for flag, value in extra:
+            if value is not None:
+                cmd += [flag, str(value)]
+        handle = open(logs / f"{code}.log", "a", encoding="utf-8")
+        env = dict(os.environ, BENCH_HOST=os.environ.get("BENCH_HOST", tag))
+        proc = subprocess.Popen(cmd, cwd=ROOT, stdout=handle, stderr=subprocess.STDOUT, env=env)
+        running.append([code, need, proc, handle])
+        print(f"start {code} ({need} slots)", flush=True)
+
+    def reap():
         for item in list(running):
             if item[2].poll() is not None:
                 item[3].close()
                 running.remove(item)
-                print(f"done {item[0]} (exit {item[2].returncode})", flush=True)
-        left = None if args.stop_after is None else args.stop_after - (time.perf_counter() - started)
-        free = args.slots - sum(s for _, s, _, _ in running)
-        while queue and (left is None or left > 0):
-            need = min(slotsFor(queue[0]), args.slots)
-            if need > free:
+                if queue:
+                    queue.finish(item[0])
+                print(f"stop {item[0]} (exit {item[2].returncode})", flush=True)
+
+    def pushNow(message):
+        if sync:
+            if queue:
+                queue.stage()
+                queue.heartbeat()
+            sync.push(args.sync_dir, f"{tag}: {message}")
+
+    try:
+        while True:
+            reap()
+            left = None if args.stop_after is None else args.stop_after - (time.perf_counter() - started)
+            free = args.slots - sum(item[1] for item in running)
+            out_of_time = left is not None and left <= 0
+            if queue and not out_of_time and free > 0 and time.perf_counter() >= next_ask:
+                code = queue.claim(lambda c, free=free: min(slotsFor(c), args.slots) <= free)
+                if code is None:
+                    next_ask = time.perf_counter() + IDLE_WAIT_S
+                else:
+                    launch(code, min(slotsFor(code), args.slots), left)
+                    continue
+            while waiting and not out_of_time:
+                need = min(slotsFor(waiting[0]), args.slots)
+                if need > free:
+                    break
+                launch(waiting.pop(0), need, left)
+                free -= need
+            if not running and (out_of_time or (not waiting and (queue is None or not queue.remaining()))):
                 break
-            code = queue.pop(0)
-            cmd = [sys.executable, "-m", "nesting_core.bench", str(args.path), "--code", code, "--workers", "1"]
-            cmd += ["--out-dir", str(args.out_dir)]
-            for flag, value in (
-                ("--files", args.files),
-                ("--limit", args.limit or None),
-                ("--time", args.time),
-                ("--stop-after", left),
-            ):
-                if value is not None:
-                    cmd += [flag, str(value)]
-            handle = open(logs / f"{code}.log", "a", encoding="utf-8")
-            running.append((code, need, subprocess.Popen(cmd, cwd=ROOT, stdout=handle, stderr=subprocess.STDOUT), handle))
-            free -= need
-            print(f"start {code} ({need} slots, {len(queue)} waiting)", flush=True)
-        if sync and time.perf_counter() - last_sync > args.sync_every * 60:
-            sync.push(args.sync_dir, f"{args.job}: progress")
-            last_sync = time.perf_counter()
-        if left is not None and left <= 0 and not running:
-            print(f"stop: budget used, {len(queue)} codes not started", flush=True)
-            break
-        time.sleep(POLL_S)
-    if sync:
-        sync.push(args.sync_dir, f"{args.job}: end of run")
+            if sync and time.perf_counter() - last_sync > args.sync_every * 60:
+                if queue:  # stop codes another runner took over while this one slept
+                    queue.pull(force=True)
+                    for item in running:
+                        if queue.lost(item[0]):
+                            print(f"lost {item[0]} to {queue.owner(item[0])}, stopping it", flush=True)
+                            item[2].terminate()
+                pushNow("progress")
+                last_sync = time.perf_counter()
+            time.sleep(POLL_S)
+    except KeyboardInterrupt:
+        print("stopping: saving finished files and giving unfinished codes back", flush=True)
+        for item in running:
+            item[2].terminate()
+        for item in running:
+            item[2].wait()
+        reap()
+    pushNow("end of run")
+    print(f"runner {tag}: done", flush=True)
 
 
 if __name__ == "__main__":

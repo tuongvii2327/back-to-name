@@ -36,7 +36,7 @@ uv run python -m nesting_core.solve data/raw/train/set_000000.json -o output.jso
 
 # Benchmark một / nhiều tổ hợp (ghi results/combos/<mã>_e<engine>_s<chiến lược>.csv, chạy tiếp được khi bị ngắt)
 uv run python -m nesting_core.bench data/raw/train --files configs/eval50.txt --code NHmPrSbxT --workers 4
-uv run python scripts/list_combos.py --jobs jobs/run1 --groups 20     # chia các mã khác nhau thành file job
+# Chạy cả bảng tổ hợp trên nhiều máy (hàng đợi chung): xem docs/chay-to-hop.md
 
 # Kiểm tra một lời giải bằng checker nội bộ
 uv run python -m nesting_core.check data/raw/train/set_000000.json output.json

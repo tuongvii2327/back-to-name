@@ -51,4 +51,5 @@ CLAUDE.md
 results_repo/
 results/combos/
 results/combo_logs/
+results/combo_staging/
 results/combos_summary.csv

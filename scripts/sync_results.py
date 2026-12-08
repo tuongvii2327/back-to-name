@@ -11,6 +11,7 @@ only need a rebase. A runner that starts again finds its finished files there an
 Repository and token: env RESULTS_REPO (owner/name, default: the origin of this checkout) and
 RESULTS_TOKEN (a token allowed to push to that repo; not needed when git already has credentials).
 RESULTS_URL overrides both with a full URL (or a local path, for tests).
+Two runners must never use the same runner name (they would write the same files).
 """
 
 import os
@@ -61,8 +62,35 @@ def _identity(path):
     _git(["config", "user.email", os.environ.get("RESULTS_EMAIL", "combo-runner@users.noreply.github.com")], cwd=path)
 
 
+def _remoteHasBranch(path):
+    out = _git(["ls-remote", "--heads", "origin", BRANCH], cwd=path, check=False)
+    return out.returncode == 0 and bool(out.stdout.strip())
+
+
+def _rebaseOnRemote(path):
+    """Replay local commits on the remote branch. Rows being written meanwhile are stashed and put back
+    (--autostash). Nothing local is ever thrown away: on failure the rebase is undone and False returned."""
+    if not _remoteHasBranch(path):
+        return True  # first push will create the branch
+    done = _git(["pull", "--rebase", "--autostash", "-q", "origin", BRANCH], cwd=path, check=False)
+    if done.returncode == 0:
+        return True
+    _git(["rebase", "--abort"], cwd=path, check=False)
+    print(f"sync: pull failed, will retry ({done.stderr.strip()[:200]})", flush=True)
+    return False
+
+
 def pull(path):
-    _git(["pull", "--rebase", "origin", BRANCH], cwd=path, check=False)
+    """Get the newest branch; local commits that cannot be replayed are dropped (see push)."""
+    _identity(path)
+    if _git(["rev-parse", "--verify", "-q", "HEAD"], cwd=path, check=False).returncode != 0:
+        if _remoteHasBranch(path):  # fresh repo, nothing local yet
+            _git(["pull", "-q", "origin", BRANCH], cwd=path, check=False)
+        return Path(path)
+    _git(["add", "-A"], cwd=path, check=False)
+    if _git(["diff", "--cached", "--quiet"], cwd=path, check=False).returncode != 0:
+        _git(["commit", "-q", "-m", "local rows"], cwd=path, check=False)
+    _rebaseOnRemote(path)
     return Path(path)
 
 
@@ -74,7 +102,10 @@ def push(path, message="results"):
         return True
     _git(["commit", "-q", "-m", message], cwd=path)
     for k in range(PUSH_TRIES):
-        _git(["pull", "--rebase", "-q", "origin", BRANCH], cwd=path, check=False)
+        # every runner writes only its own files: a failed pull is a race or a network error, retry
+        if not _rebaseOnRemote(path):
+            time.sleep(2 + 3 * k)
+            continue
         if _git(["push", "-q", "origin", f"HEAD:{BRANCH}"], cwd=path, check=False).returncode == 0:
             return True
         time.sleep(2 + 3 * k)

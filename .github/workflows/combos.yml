@@ -1,12 +1,13 @@
-# Combination table runner (docs/ma-to-hop.md, jobs/plan.md).
+# Combination table runner (docs/chay-to-hop.md): 20 runners per account take codes from the shared
+# queue in the `results` branch and push their rows there.
 #
 # One account = one copy of this repo (the main repo or a fork) with:
-#   variable COMBO_ACCOUNT = a1 ... a5           (which jobs/gh/a<k>/ folder this account runs)
+#   variable COMBO_ACCOUNT = short unique name (a1 ... a5); its runners are gh-<name>-01 ... gh-<name>-20
 #   variable RESULTS_REPO  = owner/name of the main repo (forks only; default: this repo)
 #   secret   RESULTS_TOKEN = token allowed to push to RESULTS_REPO (forks only; main repo uses GITHUB_TOKEN)
-# Start it once (Run workflow). The schedule then starts a new 5 h round every 6 h; every round
-# continues from the CSVs already in the `results` branch, so nothing has to be started or
-# downloaded by hand. Rounds after the last code is done finish in a few minutes.
+# Start it once (Run workflow). The schedule then starts a new 5 h round every 6 h; every round takes
+# codes from the queue again (unfinished codes continue from their first file without a row).
+# Rounds after the last code is done end in a few minutes.
 name: Combination runs
 
 on:
@@ -46,11 +47,9 @@ jobs:
           git clone --depth 1 https://github.com/miqua2308/ITHackathon.git /tmp/dataset
           mkdir -p data/raw
           cp -r /tmp/dataset/train data/raw/train
-      - name: Run job ${{ matrix.job }}
+      - name: Runner ${{ matrix.job }}
         run: |
-          JOB="gh/${{ vars.COMBO_ACCOUNT }}/job_$(printf '%02d' ${{ matrix.job }})"
-          if [ ! -s "jobs/$JOB.txt" ]; then echo "no codes in jobs/$JOB.txt"; exit 0; fi
-          export BENCH_HOST="$JOB"
-          uv run python scripts/run_combos.py data/raw/train --codes "jobs/$JOB.txt" \
+          RUNNER="gh-${{ vars.COMBO_ACCOUNT }}-$(printf '%02d' ${{ matrix.job }})"
+          uv run python scripts/run_combos.py data/raw/train --queue --runner "$RUNNER" \
             --files configs/eval500.txt --slots "$(nproc)" --stop-after "$ROUND_SECONDS" \
-            --sync-dir ../results_repo --job "$JOB" --sync-every 20
+            --sync-dir ../results_repo --sync-every 10

@@ -10,7 +10,7 @@ results/bench/greedy_b.csv -> results/bench/greedy_b_e003_s005.csv (unless --no-
 Combinations of the table (docs/ma-to-hop.md):
 
     uv run python -m nesting_core.bench data/raw/train --code NhmprXboT --workers 4      # one combination
-    uv run python -m nesting_core.bench data/raw/train --codes jobs/job_01.txt --workers 4  # many, one after another
+    uv run python -m nesting_core.bench data/raw/train --codes my_codes.txt --workers 4    # many, one after another
     uv run python -m nesting_core.bench data/raw/train --switches                        # [switches] of constants.toml
 
 Combination runs write results/combos/<code>_e<engine>_s<strategy>.csv, one row as soon as each file
@@ -148,9 +148,17 @@ def _appendRow(out, row):
 
 
 def summarize(out):
-    """Totals over every file of one result CSV: n, n_max, WA (sums), invalid files, time."""
-    with open(out, newline="", encoding="utf-8") as handle:
-        rows = list(csv.DictReader(handle))
+    """Totals over every file of one code: n, n_max, WA (sums), invalid files, time.
+
+    out: one CSV or a list of CSVs of the same code (one per runner); a file run twice keeps its first row.
+    """
+    seen, rows = set(), []
+    for path in out if isinstance(out, list) else [out]:
+        with open(path, newline="", encoding="utf-8") as handle:
+            for row in csv.DictReader(handle):
+                if row["file"] not in seen:
+                    seen.add(row["file"])
+                    rows.append(row)
     if not rows:
         return None
     first = rows[0]
@@ -161,6 +169,7 @@ def summarize(out):
         "engine_version": first["engine_version"],
         "git_commit": first["git_commit"],
         "host": first.get("host", ""),
+        "hosts": "+".join(sorted({r.get("host", "") for r in rows})),
         "time_limit": first["time_limit"],
         "files": len(rows),
         "invalid": sum(r["valid"] != "True" for r in rows),
@@ -216,7 +225,7 @@ def runBatch(files, strategy_name, options, time_limit, workers, run_info, out=N
     return rows
 
 
-def runCode(code, files, time_override, workers, tag="", out_dir=COMBO_DIR, stop_after=None):
+def runCode(code, files, time_override, workers, tag="", out_dir=COMBO_DIR, stop_after=None, out_csv=None):
     from .solve import switchConfig
 
     config = switchConfig(code)
@@ -236,7 +245,7 @@ def runCode(code, files, time_override, workers, tag="", out_dir=COMBO_DIR, stop
         "workers": workers,
         **hostInfo(),
     }
-    out = Path(out_dir) / f"{code}_e{ENGINE_VERSION}_s{version}.csv"
+    out = Path(out_csv) if out_csv else Path(out_dir) / f"{code}_e{ENGINE_VERSION}_s{version}.csv"
     return runBatch(files, name, options, time_limit, workers, run_info, out, stop_after)
 
 
@@ -249,6 +258,7 @@ def main(argv=None):
     parser.add_argument("--codes", type=Path, default=None, help="text file with combination codes, run one after another")
     parser.add_argument("--switches", action="store_true", help="run the [switches] of constants.toml")
     parser.add_argument("--out-dir", type=Path, default=COMBO_DIR, help="CSV folder of combination runs")
+    parser.add_argument("--out-csv", type=Path, default=None, help="exact CSV path of a single --code run")
     parser.add_argument("--limit", type=int, default=0, help="first N files (0 = all)")
     parser.add_argument("--files", default=None, help="text file with file names to run")
     parser.add_argument("--time", type=float, default=None, help="time limit per file (default: constants.toml)")
@@ -273,7 +283,7 @@ def main(argv=None):
     if codes:
         rows = []
         for code in codes:
-            rows += runCode(code, files, args.time, args.workers, args.tag, args.out_dir, args.stop_after)
+            rows += runCode(code, files, args.time, args.workers, args.tag, args.out_dir, args.stop_after, args.out_csv)
         return rows
     options = parseOptions(args.opt)
     strategy = getStrategy(args.strategy)

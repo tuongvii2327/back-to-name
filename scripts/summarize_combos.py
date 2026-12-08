@@ -24,13 +24,19 @@ def main(argv=None):
     parser.add_argument("--out", type=Path, default=ROOT / "results" / "combos_summary.csv")
     parser.add_argument("--expect", type=int, default=1000, help="files every code should have")
     args = parser.parse_args(argv)
+    groups = {}  # code folder or single CSV -> CSV paths
+    for path in sorted(args.dir.rglob("*.csv")):
+        if path.parent.name.count("_e") and path.parent.name.count("_s"):  # combos/<code>_e.._s../<runner>.csv
+            groups.setdefault(path.parent.name, []).append(path)
+        elif "_e" in path.stem and "_s" in path.stem:  # <code>_e.._s...csv (one machine)
+            groups.setdefault(path.stem, []).append(path)
     rows = []
-    for path in sorted(args.dir.rglob("*_e*_s*.csv")):
-        total = summarize(path)
+    for name, paths in sorted(groups.items()):
+        total = summarize(paths)
         if total is None:
             continue
         total["complete"] = total["files"] >= args.expect
-        total["csv"] = path.name
+        total["csv"] = name
         rows.append(total)
     rows.sort(key=lambda r: (-r["complete"], r["invalid"] > 0, -r["n_total"], r["WA_total"], r["time_total_s"]))
     if not rows:
