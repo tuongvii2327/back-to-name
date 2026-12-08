@@ -18,10 +18,10 @@ is done; a run that is stopped and started again skips the files already in the 
 """
 
 import argparse
-import os
-import platform
 import csv
 import json
+import os
+import platform
 import subprocess
 import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
