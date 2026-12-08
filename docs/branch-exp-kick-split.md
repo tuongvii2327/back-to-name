@@ -16,3 +16,19 @@ hoặc đổi kích thước bài. Mục tiêu người dùng: n/n_max = 0,91 tr
 | Cấu hình | n/n_max |
 |---|---|
 | top 1 trước nhánh (strip 90°, 3600 s) | 0,8439 |
+
+## Trạng thái khi bàn giao (2026-12-08, ~19:00 UTC)
+
+Thêm trong nhánh: bench lưu lời giải hợp lệ kèm poses (`BENCH_SAVE_DIR`, workflow tự bật, artifact `part-*/solutions`);
+`chain` s003 có `warm_dir` (bắt đầu từ bố cục tốt nhất đã lưu của file); workflow input `warm_runs` (id các run
+để tải lời giải cũ vào `./warm`, dùng kèm `options=...,warm_dir=warm`). `scripts/hard9_summary.py` tổng hợp run.
+
+Các run đang chạy / xếp hàng trên Actions (chưa có kết quả khi bàn giao):
+
+| Run id | Tag | Cấu hình (3600 s/file) |
+|---|---|---|
+| 48129332552 | kick10 | chain step_s=180, first_frac=0.2, kick_frac=0.1 |
+| 48129341280 | kick20 | chain như trên, kick_frac=0.2 |
+| 48129349797 | split2 | split parts=2, inner=chain (i_step_s=180, i_first_frac=0.25, i_kick_frac=0.1) |
+| 48129356823 | split3 | split parts=3, như trên |
+| 48129742032 | polish0 | chain kick_frac=0.1, CÓ lưu lời giải (dùng cho warm_runs vòng sau) |
