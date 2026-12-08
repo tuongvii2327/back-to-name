@@ -62,6 +62,17 @@ def _identity(path):
     _git(["config", "user.email", os.environ.get("RESULTS_EMAIL", "combo-runner@users.noreply.github.com")], cwd=path)
 
 
+def _repair(path):
+    """Undo a half-finished git state (interrupted rebase, stale index.lock) so the next sync can work."""
+    gitdir = Path(path) / ".git"
+    if (gitdir / "rebase-merge").exists() or (gitdir / "rebase-apply").exists():
+        if _git(["rebase", "--abort"], cwd=path, check=False).returncode != 0:
+            _git(["rebase", "--quit"], cwd=path, check=False)
+    lock = gitdir / "index.lock"
+    if lock.exists() and time.time() - lock.stat().st_mtime > 60:
+        lock.unlink(missing_ok=True)
+
+
 def _remoteHasBranch(path):
     out = _git(["ls-remote", "--heads", "origin", BRANCH], cwd=path, check=False)
     return out.returncode == 0 and bool(out.stdout.strip())
@@ -81,7 +92,17 @@ def _rebaseOnRemote(path):
 
 
 def pull(path):
-    """Get the newest branch; local commits that cannot be replayed are dropped (see push)."""
+    """Get the newest branch (local commits are replayed on top). Never raises: a failed pull is retried later."""
+    try:
+        return _pull(path)
+    except (subprocess.CalledProcessError, OSError) as exc:
+        print(f"sync: pull error, will retry ({exc})", flush=True)
+        _repair(path)
+        return Path(path)
+
+
+def _pull(path):
+    _repair(path)
     _identity(path)
     if _git(["rev-parse", "--verify", "-q", "HEAD"], cwd=path, check=False).returncode != 0:
         if _remoteHasBranch(path):  # fresh repo, nothing local yet
@@ -106,11 +127,26 @@ def _aheadOfRemote(path):
 
 
 def push(path, message="results"):
-    """Commit everything under path and push; retry with rebase when another runner pushed first."""
+    """Commit everything under path and push; retry with rebase when another runner pushed first.
+    Never raises: on any git error it repairs the clone and returns False (rows go out with the next push)."""
+    try:
+        return _push(path, message)
+    except (subprocess.CalledProcessError, OSError) as exc:
+        print(f"sync: push error, will retry ({exc})", flush=True)
+        _repair(path)
+        return False
+
+
+def _push(path, message):
+    _repair(path)
     _identity(path)
-    _git(["add", "-A"], cwd=path)
+    _git(["add", "-A"], cwd=path, check=False)
     if _git(["diff", "--cached", "--quiet"], cwd=path, check=False).returncode != 0:
-        _git(["commit", "-q", "-m", message], cwd=path)
+        done = _git(["commit", "-q", "-m", message], cwd=path, check=False)
+        if done.returncode != 0:
+            print(f"sync: commit failed, will retry ({(done.stderr or done.stdout).strip()[:200]})", flush=True)
+            _repair(path)
+            return False
     if not _aheadOfRemote(path):
         return True  # nothing new here (commits made by pull() count as new: they go out now)
     for k in range(PUSH_TRIES):

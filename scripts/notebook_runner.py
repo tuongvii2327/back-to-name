@@ -24,6 +24,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -54,11 +55,18 @@ def main(argv=None):
         train.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(tmp / "train", train)
     env = dict(os.environ, BENCH_HOST=args.runner)
-    cmd = [uv, "run", "python", "scripts/run_combos.py", "data/raw/train", "--queue", "--runner", args.runner]
-    cmd += ["--engines", args.engines, "--files", "configs/eval370.txt", "--slots", str(args.slots)]
-    cmd += ["--stop-after", str(args.hours * 3600), "--sync-dir", str(ROOT.parent / "results_repo")]
-    cmd += ["--sync-every", "10"]
-    run(cmd, cwd=ROOT, env=env)
+    deadline = time.time() + args.hours * 3600
+    # restart the runner if it stops early (crash); exit code 0 = time over or no work left
+    while deadline - time.time() > 600:
+        cmd = [uv, "run", "python", "scripts/run_combos.py", "data/raw/train", "--queue", "--runner", args.runner]
+        cmd += ["--engines", args.engines, "--files", "configs/eval370.txt", "--slots", str(args.slots)]
+        cmd += ["--stop-after", str(int(deadline - time.time())), "--sync-dir", str(ROOT.parent / "results_repo")]
+        cmd += ["--sync-every", "10"]
+        print("+", " ".join(cmd), flush=True)
+        if subprocess.run(cmd, cwd=ROOT, env=env).returncode == 0:
+            break
+        print("runner stopped early, restarting in 30 s", flush=True)
+        time.sleep(30)
 
 
 if __name__ == "__main__":

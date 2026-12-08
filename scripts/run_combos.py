@@ -193,11 +193,15 @@ def main(argv=None):
                 print(f"stop {item[0]} (exit {item[2].returncode})", flush=True)
 
     def pushNow(message):
-        if sync:
+        if not sync:
+            return
+        try:  # a sync problem must never stop the runner: rows stay local and go out next time
             if queue:
                 queue.stage()
                 queue.heartbeat()
             sync.push(args.sync_dir, f"{tag}: {message}")
+        except Exception as exc:
+            print(f"sync: {message} failed, will retry ({exc})", flush=True)
 
     try:
         while True:
@@ -206,7 +210,11 @@ def main(argv=None):
             free = args.slots - sum(item[1] for item in running)
             out_of_time = left is not None and left <= 0
             if queue and not out_of_time and free > 0 and time.perf_counter() >= next_ask:
-                code = queue.claim(lambda c, free=free: min(slotsFor(c), args.slots) <= free)
+                try:
+                    code = queue.claim(lambda c, free=free: min(slotsFor(c), args.slots) <= free)
+                except Exception as exc:  # network / git trouble: ask again a bit later
+                    print(f"queue: claim failed, will retry ({exc})", flush=True)
+                    code = None
                 if code is None:
                     next_ask = time.perf_counter() + IDLE_WAIT_S
                 else:
@@ -222,7 +230,10 @@ def main(argv=None):
                 break
             if sync and time.perf_counter() - last_sync > args.sync_every * 60:
                 if queue:  # stop codes another runner took over while this one slept
-                    queue.pull(force=True)
+                    try:
+                        queue.pull(force=True)
+                    except Exception as exc:
+                        print(f"sync: pull failed, will retry ({exc})", flush=True)
                     for item in running:
                         if queue.lost(item[0]):
                             print(f"lost {item[0]} to {queue.owner(item[0])}, stopping it", flush=True)

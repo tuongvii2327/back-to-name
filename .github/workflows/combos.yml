@@ -50,6 +50,16 @@ jobs:
       - name: Runner ${{ matrix.job }}
         run: |
           RUNNER="gh-${{ vars.COMBO_ACCOUNT }}-$(printf '%02d' ${{ matrix.job }})"
-          uv run python scripts/run_combos.py data/raw/train --queue --runner "$RUNNER" \
-            --files configs/eval370.txt --slots "$(nproc)" --stop-after "$ROUND_SECONDS" \
-            --sync-dir ../results_repo --sync-every 10
+          START=$(date +%s)
+          # restart the runner if it stops early (crash); exit code 0 = round over or no work left
+          while true; do
+            LEFT=$(( ROUND_SECONDS - ($(date +%s) - START) ))
+            if [ "$LEFT" -lt 600 ]; then break; fi
+            if uv run python scripts/run_combos.py data/raw/train --queue --runner "$RUNNER" \
+                 --files configs/eval370.txt --slots "$(nproc)" --stop-after "$LEFT" \
+                 --sync-dir ../results_repo --sync-every 10; then
+              break
+            fi
+            echo "runner stopped early, restarting in 30 s"
+            sleep 30
+          done
