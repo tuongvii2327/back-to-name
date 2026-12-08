@@ -16,9 +16,9 @@ on:
         description: Label for this config (goes into the CSV name)
         default: ""
       files:
-        description: "File set: eval50, val200 or all"
+        description: "File set: eval50, val200, hard9 or all"
         type: choice
-        options: [eval50, val200, all]
+        options: [eval50, val200, hard9, all]
         default: eval50
       time_limit:
         description: Time limit per file (s)
@@ -47,7 +47,7 @@ jobs:
   run:
     needs: plan
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 350
     strategy:
       fail-fast: false
       matrix:

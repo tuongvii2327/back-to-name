@@ -12,6 +12,7 @@ STRATEGY_MODULES = {
     "portfolio": "portfolio",
     "ai_select": "ai_select",
     "best_of": "best_of",
+    "strip": "strip",
 }
 
 

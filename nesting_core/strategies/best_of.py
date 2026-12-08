@@ -10,12 +10,11 @@ Options:
 """
 
 import json
-import os
 import time
 from concurrent.futures import ProcessPoolExecutor
 
 from ..checker import check
-from ..constants import section
+from ..constants import cpuCount, section
 from ..engine import Layout
 from ..output import _formatNumbers
 from .portfolio import _poses, _rawJson, layoutFromPoses
@@ -40,7 +39,7 @@ def solve(problem, deadline, members=None, workers=None):
     members = members or DEFAULT_MEMBERS
     raw = _rawJson(problem)
     budget = max(deadline - time.perf_counter() - CHECK_MARGIN_S, 0.0)
-    workers = workers or os.cpu_count() or 1
+    workers = workers or cpuCount()
     results = []
     if workers >= 2:
         local = [m for m in members if m[0] == "portfolio"][:1]

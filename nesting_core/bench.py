@@ -29,7 +29,7 @@ from pathlib import Path
 
 from .checker import check
 from .combo import codeFromSwitches
-from .constants import section, switches
+from .constants import cpuCount, section, switches
 from .engine import ENGINE_VERSION
 from .output import _formatNumbers
 from .preprocess import loadProblem
@@ -39,7 +39,7 @@ from .strategies.common import setCount
 
 def hostInfo():
     """Machine label stored in every row: results of time-limited runs depend on CPU speed."""
-    return {"host": os.environ.get("BENCH_HOST", platform.node()), "cpu_count": os.cpu_count()}
+    return {"host": os.environ.get("BENCH_HOST", platform.node()), "cpu_count": cpuCount()}
 
 
 def gitCommit():
@@ -106,6 +106,33 @@ def runOne(path, strategy_name, time_limit, options):
         "errors": len(report["errors"]),
         "first_error": str(report["errors"][0]) if report["errors"] else "",
     }
+
+
+def safeRunOne(path, strategy_name, time_limit, options):
+    """runOne, but a crash of the solver becomes an invalid row (n = 0, like a crashed submission)
+    instead of stopping the whole run, so a queue never retries the same file forever."""
+    t0 = time.perf_counter()
+    try:
+        return runOne(path, strategy_name, time_limit, options)
+    except Exception as exc:
+        try:
+            problem = loadProblem(path)
+            n_max, area = problem.n_max, problem.L * problem.W
+        except Exception:
+            n_max, area = 0, 0.0
+        return {
+            "file": Path(path).name,
+            "valid": False,
+            "n": 0,
+            "n_layout": 0,
+            "n_max": n_max,
+            "WA": float(area),
+            "util": 0.0,
+            "time_s": round(time.perf_counter() - t0, 2),
+            "place_ms": 0.0,
+            "errors": 1,
+            "first_error": f"crash: {type(exc).__name__}: {str(exc)[:200]}",
+        }
 
 
 def listFiles(path, limit, shard="0/1", files_list=None):
@@ -210,10 +237,10 @@ def runBatch(files, strategy_name, options, time_limit, workers, run_info, out=N
             if stopping():
                 print("stop: time budget used, run again to continue", flush=True)
                 break
-            record(runOne(f, strategy_name, time_limit, options))
+            record(safeRunOne(f, strategy_name, time_limit, options))
     else:
         with ProcessPoolExecutor(max_workers=workers) as pool:
-            for fut in as_completed([pool.submit(runOne, f, strategy_name, time_limit, options) for f in todo]):
+            for fut in as_completed([pool.submit(safeRunOne, f, strategy_name, time_limit, options) for f in todo]):
                 record(fut.result())
     if out and out.exists():
         total = summarize(out)

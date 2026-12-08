@@ -138,9 +138,12 @@ def _buildPair(problem, shapes, ia, ib, conv, phi, offset):
     true_b = affinity.translate(shape_b.true_poly, *offset)
     true_poly = MultiPolygon([shape_a.true_poly, true_b])
     hull_b = affinity.translate(shape_b.hull, *offset)
-    joined = shapely.union(shape_a.hull, hull_b)
-    closed = joined.buffer(CLOSING_MM, join_style="mitre").buffer(-CLOSING_MM, join_style="mitre")
-    hull = shapely.union(closed, joined)  # union again so the pair hull always covers both hulls
+    try:
+        joined = shapely.union(shape_a.hull, hull_b)
+        closed = joined.buffer(CLOSING_MM, join_style="mitre").buffer(-CLOSING_MM, join_style="mitre")
+        hull = shapely.union(closed, joined)  # union again so the pair hull always covers both hulls
+    except shapely.errors.GEOSException:
+        return None  # GEOS cannot build this hull (e.g. side location conflict): skip the pair
     if hull.geom_type != "Polygon":
         return None
     hull = shapely.Polygon(hull.exterior)  # fill closed holes: only grows the hull

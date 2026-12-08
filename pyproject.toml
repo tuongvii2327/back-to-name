@@ -10,6 +10,7 @@ dependencies = [
     "pyclipper>=1.4.0",
     "scikit-learn>=1.9.1",
     "shapely>=2.0",
+    "spyrrow>=0.10",
 ]
 
 [build-system]

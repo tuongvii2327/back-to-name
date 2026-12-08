@@ -6,23 +6,22 @@ Tasks, each in its own process with its own deadline:
                (tiling + B on tail / top edge) from it, so A and hybrid share the optimized cluster
 Spare cores (more than the 2 base tasks) run extra tasks: B with other piece orders and cluster
 optimizers with other seeds / GA. With fewer cores the tasks run one after another in priority
-order (b, cluster), sharing the time by `weights`. os.cpu_count() decides. Every result goes
+order (b, cluster), sharing the time by `weights`. cpuCount() (os.cpu_count() or env NESTING_CPUS) decides. Every result goes
 through the local checker; the most sets wins.
 
 Options:
     b_options        options for greedy_b (default: restarts)
     cluster_options  options for the cluster task (optimizer, rot180, stagger, turn90, pairs, hug, ...)
-    workers          processes (default: os.cpu_count())
+    workers          processes (default: cpuCount())
     weights          time shares in sequential mode (default: b 0.5, cluster 0.5)
 """
 
 import json
-import os
 import time
 from concurrent.futures import ProcessPoolExecutor
 
 from ..checker import check
-from ..constants import section
+from ..constants import cpuCount, section
 from ..engine import Layout
 from ..output import _formatNumbers
 
@@ -109,7 +108,7 @@ def planTasks(workers, b_options, cluster_options):
 def solve(problem, deadline, b_options=None, cluster_options=None, workers=None, weights=None):
     raw = _rawJson(problem)
     budget = deadline - time.perf_counter() - CHECK_MARGIN_S
-    workers = workers or WORKERS or os.cpu_count() or 1
+    workers = workers or WORKERS or cpuCount()
     tasks = planTasks(workers, b_options or DEFAULT_B, cluster_options or DEFAULT_CLUSTER)
     results = []
     if workers >= 2:

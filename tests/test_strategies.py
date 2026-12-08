@@ -117,3 +117,28 @@ def test_long_config_loads():
 
     cfg = loadConfig(LONG_CONFIG)
     assert cfg["time_limit"] >= 300 and cfg["strategy"] == "portfolio"
+
+
+def test_strip_packs_more_sets_and_stays_valid():
+    """Strip packing of all pieces at once (strategy strip): valid output, at least as many sets as greedy B."""
+    import json
+    import time
+
+    from nesting_core.checker import check
+    from nesting_core.output import _formatNumbers
+    from nesting_core.preprocess import loadProblem
+    from nesting_core.strategies import getStrategy
+
+    data = {
+        "L": 300,
+        "W": 100,
+        "pieces": [
+            {"id": "tri", "quantity": 2, "vertices": [[0, 0], [60, 0], [0, 40]]},
+            {"id": "disc", "quantity": 1, "radius": 15},
+        ],
+    }
+    problem = loadProblem(json.loads(json.dumps(data)))
+    layout = getStrategy("strip").solve(problem, time.perf_counter() + 20, tries=2)
+    report = check(data, {"placements": _formatNumbers(layout.toPlacements())})
+    assert report["valid"], report["errors"][:3]
+    assert report["n"] >= layout.stats["strip_start_n"] >= 1

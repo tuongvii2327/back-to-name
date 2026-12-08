@@ -5,6 +5,7 @@
     SW = switches()                  # dict of the [switches] table
 
 Another file can be used with the env var NESTING_CONSTANTS=path/to/file.toml.
+NESTING_CPUS=k makes cpuCount() report k cores (default: os.cpu_count()).
 Values are read once per process, at first use.
 """
 
@@ -39,3 +40,10 @@ def section(name):
 
 def switches():
     return dict(section("switches"))
+
+
+def cpuCount():
+    """CPU cores the solver may use: env NESTING_CPUS (the race runner sets it so every machine runs a code
+    like the same 4-core box), else os.cpu_count()."""
+    value = os.environ.get("NESTING_CPUS")
+    return int(value) if value else (os.cpu_count() or 1)

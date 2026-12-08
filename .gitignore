@@ -47,9 +47,12 @@ Thumbs.db
 .claude/
 CLAUDE.md
 
-# combination runs (results live in the `results` branch)
+# combination runs (results live in the `results` branch and the race-runs/* branches)
 results_repo/
 results/combos/
 results/combo_logs/
 results/combo_staging/
 results/combos_summary.csv
+results/race_logs/
+results/race_staging/
+race_git/

@@ -1,4 +1,5 @@
-"""Kaggle / Colab runner for the combination table: one cell, one call, rows pushed to the `results` branch.
+"""Kaggle / Colab runner for the combination race (scripts/race.py): one cell, one call, rows pushed to
+the runner's own branch race-runs/<runner>.
 
 Notebook cell (Kaggle: Add-ons > Secrets "RESULTS_TOKEN", Internet on; Colab: Secrets "RESULTS_TOKEN"):
 
@@ -15,7 +16,8 @@ Notebook cell (Kaggle: Add-ons > Secrets "RESULTS_TOKEN", Internet on; Colab: Se
     !python repo/scripts/notebook_runner.py --runner kaggle-an --hours 11.5
 
 --runner must be unique per notebook (e.g. kaggle-<name>, colab-<name>-1). Run the same cell again
-after a session ends: the runner takes codes from the shared queue again (unfinished ones continue).
+after a session ends: the runner takes units from the race again (unfinished ones continue).
+Only CPU matters: a GPU / TPU runtime does not make the solver faster.
 Uses only the standard library until the uv environment exists.
 """
 
@@ -41,7 +43,6 @@ def main(argv=None):
     parser.add_argument("--runner", required=True, help="unique name, e.g. kaggle-an or colab-binh-1")
     parser.add_argument("--hours", type=float, default=11.0, help="stop starting new files after this (session limit)")
     parser.add_argument("--slots", type=int, default=os.cpu_count() or 1)
-    parser.add_argument("--engines", default="NB", help="engine letters to take (N first if time is short)")
     args = parser.parse_args(argv)
     if shutil.which("uv") is None:
         run([sys.executable, "-m", "pip", "install", "-q", "uv"])
@@ -58,10 +59,8 @@ def main(argv=None):
     deadline = time.time() + args.hours * 3600
     # restart the runner if it stops early (crash); exit code 0 = time over or no work left
     while deadline - time.time() > 600:
-        cmd = [uv, "run", "python", "scripts/run_combos.py", "data/raw/train", "--queue", "--runner", args.runner]
-        cmd += ["--engines", args.engines, "--files", "configs/eval370.txt", "--slots", str(args.slots)]
-        cmd += ["--stop-after", str(int(deadline - time.time())), "--sync-dir", str(ROOT.parent / "results_repo")]
-        cmd += ["--sync-every", "10"]
+        cmd = [uv, "run", "python", "scripts/race.py", "run", "data/raw/train", "--runner", args.runner]
+        cmd += ["--slots", str(args.slots), "--stop-after", str(int(deadline - time.time()))]
         print("+", " ".join(cmd), flush=True)
         if subprocess.run(cmd, cwd=ROOT, env=env).returncode == 0:
             break

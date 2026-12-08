@@ -1,71 +1,93 @@
-# Chạy bảng tổ hợp trên nhiều máy (hàng đợi chung)
+# Đua tổ hợp trên nhiều máy (race, không làm trùng việc)
 
-Mỗi tổ hợp (mã 9 chữ cái, `docs/ma-to-hop.md`) chạy **370 file của `configs/eval370.txt` lần lượt** trong
-một tiến trình. Nhiều tổ hợp chạy song song trên mọi máy. Không chia việc trước: mọi máy lấy việc từ
-**một hàng đợi chung** nằm trong nhánh `results` của repo chính, nên thêm / bớt máy lúc nào cũng được.
+Mục tiêu: tìm **5 tổ hợp cho n lớn nhất** của bảng chính 154 mã (`configs/combos154.txt`) trên 370 file của
+`configs/eval370.txt`, để làm **nhãn train AI**: điểm mặc định = **Σn / Σn_max**, thời gian không tính (lời giải lỗi
+vẫn = 0). Muốn chấm như đề nộp: `init --metric wa --timeout 120`. Muốn đua bản chạy lâu (600 s/file): `init --long`.
+Thêm bao nhiêu máy cũng được, lúc nào cũng được; không máy nào nhận hay chạy lại file máy khác đã nhận.
 
-## Hàng đợi hoạt động thế nào
+## Cách đua (successive halving)
 
-- Danh sách việc = **154 mã của bảng chính** (`configs/combos154.txt`, `combo.mainCodes()`), mã nặng đứng trước.
-  `--table full` để dùng cả 2384 mã khác nhau của bảng đầy đủ.
-- 370 file của mỗi mã chia thành **10 phần** (`--parts`, mỗi phần 37 file). Một phần việc = một phần của một mã
-  (`<mã>-<k>`); trong một phần, file chạy lần lượt trong một tiến trình. Các phần của cùng một mã chạy được trên
-  nhiều máy cùng lúc, nên thời gian chờ phụ thuộc tổng số nhân, không bị kẹt ở một mã dài ~11 giờ.
-- Máy rảnh lấy phần đầu tiên **chưa xong và chưa có ai giữ**: ghi `claims/<mã>-<k>/<máy>.json`, đẩy lên nhánh,
-  chờ vài giây rồi kiểm tra lại (hai máy lấy cùng lúc thì máy ghi trước giữ). Một máy không giữ 2 phần của cùng mã.
-- Khi chạy, mỗi file đề xong là một dòng trong `combos/<mã>_e.._s../<máy>.csv` (n, n_max, WA, thời gian…).
-  Cứ 10 phút máy đẩy các dòng mới lên và làm mới "nhịp tim" trong file claim của mình.
-- **Xong** = mọi file trong 370 file đã có dòng (gộp CSV của mọi máy từng chạy mã đó); claim ghi `done`.
-- **Ngắt giữa chừng** (Ctrl+C, hết phiên, `--stop-after`): máy đẩy hết dòng đã có rồi xoá claim → mã về lại
-  hàng đợi, máy sau chạy tiếp từ file chưa có dòng.
-- **Máy mất kết nối / sleep / bị tắt đột ngột**: nhịp tim ngừng; sau 45 phút claim hết hạn → máy khác nhận
-  và chạy tiếp. Máy cũ thức dậy thấy mã đã có chủ mới thì tự dừng mã đó.
-- Mỗi máy chỉ ghi file của riêng mình, nên đẩy từ hàng trăm máy không bao giờ xung đột.
-  **Tên máy (`--runner`) phải khác nhau.**
+| Vòng | Mã còn lại | File (cộng dồn) | Giữ lại |
+|---|---|---|---|
+| 1 | 154 | 37 | 40 tốt nhất |
+| 2 | 40 | 111 | 15 tốt nhất |
+| 3 | 15 | 370 | **top 5** |
+
+- Thứ tự file = phần 0, 1, …, 9 của hàng đợi cũ (`files[k::10]`), nên vòng 1 dùng lại phần 0 đã chạy xong.
+- Điểm một mã = Σn / Σn_max trên các file của vòng (`--metric wa`: Σ n × A_bộ, tức tổng WA); bằng điểm thì mã chạy
+  nhanh hơn đứng trên. Mã bằng điểm với mã cuối cùng được giữ thì cũng được giữ.
+- File mới của một vòng chia thành **khối ~12 file**; một phần việc = (vòng, mã, khối).
+- Hết vòng thì máy đầu tiên thấy đủ dòng tự xếp hạng, ghi danh sách vòng sau; mọi máy dùng danh sách đó.
+
+## Vì sao không trùng việc
+
+- Trạng thái chung (nhánh **`race`**, 1 file `state.json`) chỉ đổi bằng **giao dịch**: đọc → sửa → commit đè lên đúng
+  bản vừa đọc → push. Nếu ai đó đổi trước, git từ chối push (không fast-forward), máy đọc lại và thấy phần việc đã có chủ.
+  Vì vậy **một phần việc chỉ có một chủ còn sống**, bất kể bao nhiêu máy.
+- Nhánh `race` chỉ đổi khi nhận / xong / trả việc (vài lần mỗi máy-giờ); kết quả và nhịp tim đi vào **nhánh riêng
+  của từng máy** `race-runs/<máy>` (push đè, không ai khác ghi) → hết cảnh tranh push như hàng đợi cũ.
+- Máy chỉ chạy những file của phần việc **chưa có dòng nào** (gộp dòng của mọi máy + nhánh `results` cũ).
+- Máy mất mạng / bị tắt: nhịp tim ngừng, sau **25 phút** phần việc về lại hàng đợi, máy sau chạy tiếp từ file chưa có dòng.
+  Máy cũ sống lại thấy mất phần việc thì tự dừng nó (kiểm tra mỗi 3 phút). Trùng tối đa là file đang dở lúc đó;
+  dòng trùng không làm sai kết quả (mỗi (mã, file) lấy đúng một dòng, cùng một quy tắc ở mọi máy).
+- Tên máy (`--runner`) trùng với một máy đang sống thì runner từ chối chạy.
+- Một file làm solver văng lỗi được ghi thành dòng n = 0 (như bài nộp bị lỗi), không bao giờ bị nhận lại mãi.
+
+## Chạy công bằng (thời gian so được giữa các máy)
+
+- Mọi mã chạy như trên **một máy 4 nhân** (`NESTING_CPUS=4`): portfolio dùng 4 tiến trình, best_of một tiến trình mỗi
+  thành viên. Mã chiếm đúng số nhân nó dùng (tối đa 4): B / A / lai = 1, cặp không có song song = 2, có song song = 4.
+  Máy không đủ nhân trống thì không nhận mã đó (Colab 2 nhân chỉ nhận mã 1–2 nhân).
+- Tiến trình con đặt `OMP_NUM_THREADS=1` (và các biến tương tự) để numpy không tự mở thêm luồng.
+- Dòng cũ của nhánh `results` chỉ được dùng nếu cùng mã phiên bản engine / chiến lược, từ máy `gh-*` hoặc `kaggle-*`,
+  và **không** phải mã có song song (hàng đợi cũ chạy chúng với nhiều tiến trình hơn số nhân).
 
 ## 0. Chuẩn bị một lần
 
-1. Repo chính **public** (GitHub Actions free không giới hạn phút, máy 4 vCPU).
-2. Tạo token để máy ngoài đẩy kết quả: GitHub → *Settings → Developer settings → Fine-grained tokens*:
-   chỉ repo chính, quyền *Contents: Read and write*, hết hạn sau ~2 tuần. Có thể tạo **1 token dùng chung** cho
-   bạn bè (token chỉ ghi được nội dung repo này; xoá token khi chạy xong).
+1. Repo chính **public**; token như cũ (`RESULTS_TOKEN`, quyền *Contents: Read and write*).
+2. Một người tạo cuộc đua (một lần):
 
-## 1. GitHub Actions (5 tài khoản × 20 máy × 4 vCPU)
+```bash
+uv run python scripts/race.py init
+```
 
-- Tài khoản chủ repo: *Settings → Secrets and variables → Actions → Variables*: `COMBO_ACCOUNT = a1`.
-- 4 tài khoản còn lại: **fork** repo chính, bật Actions ở tab Actions của fork, đặt `COMBO_ACCOUNT = a2 … a5`,
-  biến `RESULTS_REPO = <owner>/<repo chính>`, secret `RESULTS_TOKEN = <token>`.
-- Mỗi tài khoản bấm **Run workflow** của *Combination runs* **một lần**. Lịch chạy mỗi 6 giờ tự mở vòng 5 giờ
-  mới. Code luôn lấy từ `main` của repo chính, fork không cần sync.
+Đổi cấu hình: `--sizes 37,111,370 --keep 40,15,5 --block 12 --metric ratio --timeout 0 --cpus 4 --long`. Làm lại từ đầu: `--reset`
+(mất claim và vòng; dòng kết quả vẫn còn và được dùng lại).
 
-## 2. Kaggle / Colab (bao nhiêu tài khoản cũng được, mỗi người một tài khoản)
+## 1. GitHub Actions (mỗi tài khoản 20 job × 4 vCPU)
 
-Kaggle: notebook mới → Internet **On** (cần xác minh SĐT), *Add-ons → Secrets*: `RESULTS_TOKEN`.
-Colab: *Secrets* (biểu tượng chìa khoá): `RESULTS_TOKEN`.
-Một ô duy nhất (mẫu ở đầu `scripts/notebook_runner.py`), chỉ đổi `--runner` (vd `kaggle-an`, `colab-binh`):
+Như cũ: biến `COMBO_ACCOUNT`, fork thêm `RESULTS_REPO` + secret `RESULTS_TOKEN`; bấm **Run workflow** của
+*Combination runs* một lần, lịch 6 giờ tự mở vòng mới. Fork mới có thể chỉ chạy 5 job cùng lúc, 15 job còn lại xếp hàng.
 
-- Kaggle: `--hours 11.5`, bấm **Save Version → Save & Run All** (chạy nền, tắt máy được). Hết phiên: chạy lại.
-- Colab: `--hours 11`. Phải **giữ tab mở, máy không sleep**. Bị ngắt: chạy lại ô.
-- Muốn chạy NFP trước: thêm `--engines N`.
+## 2. Kaggle / Colab
+
+Ô notebook như cũ (mẫu ở đầu `scripts/notebook_runner.py`), chỉ đổi `--runner`. Solver chỉ dùng CPU: **GPU / TPU
+không làm nhanh hơn**; Colab thường cho 2 nhân nên chỉ nhận mã 1–2 nhân.
 
 ## 3. Máy local
 
 ```bash
-uv run python scripts/run_combos.py data/raw/train --queue --runner local-vi --files configs/eval370.txt \
-    --slots 14 --sync-dir ../results_repo
+uv run python scripts/race.py run ../hakathon-iu/data/raw/train --runner local-vi --slots 8
 ```
 
-Dừng bằng Ctrl+C lúc nào cũng được (đẩy hết dòng đã có lên rồi mới thoát). CSV nằm ở
-`../results_repo/combos/<mã>_e.._s../local-vi.csv` và trên nhánh `results`. Log: `results/combo_logs/local-vi/`.
+Dừng bằng Ctrl+C lúc nào cũng được (đẩy dòng đã có, trả phần việc dở). Log: `results/race_logs/<máy>/`,
+dòng: `results/race_staging/<máy>/rows/`. Chạy lại trên máy khác cùng tên: dòng cũ được tải về và gộp.
 
-## 4. Lấy kết quả (một lệnh)
+## 4. Xem tiến độ và xếp hạng
 
 ```bash
-uv run python scripts/collect_results.py      # kéo nhánh results + results/combos_summary.csv
+uv run python scripts/race.py status                 # vòng hiện tại, máy đang sống, top 20 tạm
+uv run python scripts/race.py status --csv results/race_ranking.csv
 ```
 
-`combos_summary.csv`: mỗi mã một dòng: `n_total`, `n_max_total`, `WA_total` (tổng 370 file), `invalid`,
-`complete`, `hosts` (máy nào đã chạy), thời gian. Xếp theo n tổng giảm dần. Chạy lúc nào cũng được để xem tiến độ.
+Khi xong, `status` in bảng **final** của vòng cuối: 5 dòng đầu là top 5.
+
+## Hàng đợi cũ (`run_combos.py --queue`, nhánh `results`)
+
+Không dùng nữa cho bảng chính: lỗi văng ở `pairing.py` (file `set_000046.json`) làm máy nhận lại cùng phần việc mỗi
+~30 s, nhánh `results` nhận ~1.500 commit/giờ và máy đẩy chậm (local, Colab) không bao giờ đẩy được. Dòng đã có trên
+nhánh `results` vẫn được race dùng lại (theo điều kiện ở trên). `run_combos.py --codes` (danh sách cố định, không đồng bộ)
+vẫn dùng được.
 
 ## Bảng chính 154 mã
 
