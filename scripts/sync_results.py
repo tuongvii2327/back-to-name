@@ -94,13 +94,25 @@ def pull(path):
     return Path(path)
 
 
+def _aheadOfRemote(path):
+    """True when HEAD has commits the remote branch does not have (or the branch does not exist yet)."""
+    if _git(["rev-parse", "--verify", "-q", "HEAD"], cwd=path, check=False).returncode != 0:
+        return False
+    if not _remoteHasBranch(path):
+        return True
+    _git(["fetch", "-q", "origin", BRANCH], cwd=path, check=False)
+    out = _git(["rev-list", "--count", "FETCH_HEAD..HEAD"], cwd=path, check=False)
+    return out.returncode != 0 or out.stdout.strip() != "0"
+
+
 def push(path, message="results"):
     """Commit everything under path and push; retry with rebase when another runner pushed first."""
     _identity(path)
     _git(["add", "-A"], cwd=path)
-    if _git(["diff", "--cached", "--quiet"], cwd=path, check=False).returncode == 0:
-        return True
-    _git(["commit", "-q", "-m", message], cwd=path)
+    if _git(["diff", "--cached", "--quiet"], cwd=path, check=False).returncode != 0:
+        _git(["commit", "-q", "-m", message], cwd=path)
+    if not _aheadOfRemote(path):
+        return True  # nothing new here (commits made by pull() count as new: they go out now)
     for k in range(PUSH_TRIES):
         # every runner writes only its own files: a failed pull is a race or a network error, retry
         if not _rebaseOnRemote(path):

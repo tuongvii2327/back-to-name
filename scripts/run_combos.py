@@ -37,6 +37,7 @@ IDLE_WAIT_S = 120.0  # queue mode: wait this long before asking again when no co
 
 def slotsFor(code):
     """CPU cores one code keeps busy: portfolio runs 2 tasks, best_of one process per member."""
+    code = code.split("-")[0]  # a queue unit "<code>-<part>" costs the same as its code
     name, options, _ = configFromSwitches(switchesFromCode(code))
     if name == "portfolio":
         return 2
@@ -109,6 +110,7 @@ def main(argv=None):
     parser.add_argument("--runner", default=None, help="queue: unique name of this runner, e.g. colab-an-1")
     parser.add_argument("--engines", default="NB", help="queue: engine letters to take (N, B or NB)")
     parser.add_argument("--table", default="main", choices=["main", "full"], help="queue: 154-code main table or all 2384")
+    parser.add_argument("--parts", type=int, default=10, help="queue: split the files of every code in this many parts")
     parser.add_argument("--slots", type=int, default=os.cpu_count() or 1, help="CPU cores to fill")
     parser.add_argument("--files", default=None, help="text file with the file names (default: every set_*.json)")
     parser.add_argument("--limit", type=int, default=0)
@@ -137,7 +139,9 @@ def main(argv=None):
             only = set(args.codes.read_text(encoding="utf-8").split())
             order = [c for c in order if c in only]
         staging = ROOT / "results" / "combo_staging" / args.runner
-        queue = ComboQueue(args.sync_dir, args.runner, order, fileNames(args), lambda c: csvName(c)[: -len(".csv")], staging)
+        queue = ComboQueue(
+            args.sync_dir, args.runner, order, fileNames(args), lambda c: csvName(c)[: -len(".csv")], staging, args.parts
+        )
         waiting = []
     else:
         codes = [c.strip() for c in args.codes.read_text(encoding="utf-8").split() if c.strip()]
@@ -152,7 +156,8 @@ def main(argv=None):
     print(f"runner {tag}: {args.slots} slots, " + ("shared queue" if queue else f"{len(waiting)} codes"), flush=True)
 
     def launch(code, need, left):
-        cmd = [sys.executable, "-m", "nesting_core.bench", str(args.path), "--code", code, "--workers", "1"]
+        bench_code = code.split("-")[0]  # queue units are "<code>-<part>"
+        cmd = [sys.executable, "-m", "nesting_core.bench", str(args.path), "--code", bench_code, "--workers", "1"]
         files = args.files
         if queue:  # only the files no runner has finished yet; rows go to this runner's own CSV
             files = logs / f"{code}.files.txt"

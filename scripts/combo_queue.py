@@ -1,11 +1,16 @@
 """Shared work queue for the combination table, kept in the `results` branch (no server needed).
 
+A unit of work is one PART of one code: "<code>-<k>" = files k, k+K, k+2K ... of the file list (K parts),
+so the parts of one code can run on different machines at the same time (files of a part still run one
+after another in one process).
+
 Every runner only writes its OWN files, so pushes from many runners never conflict:
-    claims/<code>/<runner>.json             {"since", "time", "done"}: this runner works on / finished the code
-    combos/<code>_e<E>_s<S>/<runner>.csv    rows of the files this runner finished for that code
+    claims/<code>-<k>/<runner>.json         {"since", "time", "done"}: this runner works on / finished the part
+    combos/<code>_e<E>_s<S>/<runner>.csv    rows of the files this runner finished for that code (any part)
 
 Rules:
-- A code is finished when the union of its CSVs has a row for every file (or a claim says done).
+- A part is finished when the union of its code's CSVs has a row for every file of the part (or a claim says done).
+- A runner never holds two parts of the same code at once (they would write the same CSV).
 - The owner of a code is the live claim (heartbeat newer than LEASE_S) with the oldest `since`.
   A runner writes its claim, pushes, pulls and keeps the code only if it is the owner; otherwise it
   deletes its claim and tries the next code. Two runners asking at the same time: one wins.
@@ -16,6 +21,7 @@ Rules:
 
 import csv
 import json
+import random
 import shutil
 import time
 from pathlib import Path
@@ -24,17 +30,20 @@ import sync_results
 
 LEASE_S = 45 * 60
 PULL_EVERY_S = 60
+CONFIRM_WAIT_S = (4.0, 12.0)  # random wait before re-checking a fresh claim
 
 
 class ComboQueue:
-    def __init__(self, repo_dir, runner, codes, files, dir_name, staging):
+    def __init__(self, repo_dir, runner, codes, files, dir_name, staging, parts=1):
         """codes: every code, in the order to hand out; files: names every code must run; dir_name(code);
+        parts: files of a code are split in this many parts (units "<code>-<k>");
         staging: folder OUTSIDE the git clone where bench writes this runner's rows (copied in at each push,
         so git never sees a file that is being written)."""
         self.repo = Path(repo_dir)
         self.staging = Path(staging)
         self.runner = runner
-        self.codes = list(codes)
+        self.parts = max(int(parts), 1)
+        self.codes = [f"{c}-{k}" for k in range(self.parts) for c in codes]  # units, part 0 of every code first
         self.files = list(files)
         self.dir_name = dir_name
         self.mine = {}  # code -> since
@@ -48,11 +57,19 @@ class ComboQueue:
 
     # ---------- paths and reads ----------
 
-    def codeDir(self, code):
-        return self.repo / "combos" / self.dir_name(code)
+    @staticmethod
+    def codeOf(unit):
+        return unit.split("-")[0]
 
-    def myCsv(self, code):
-        return self.staging / "combos" / self.dir_name(code) / f"{self.runner}.csv"
+    def filesOf(self, unit):
+        k = int(unit.split("-")[1])
+        return self.files[k :: self.parts]
+
+    def codeDir(self, unit):
+        return self.repo / "combos" / self.dir_name(self.codeOf(unit))
+
+    def myCsv(self, unit):
+        return self.staging / "combos" / self.dir_name(self.codeOf(unit)) / f"{self.runner}.csv"
 
     def claimPath(self, code, runner=None):
         return self.repo / "claims" / code / f"{runner or self.runner}.json"
@@ -67,9 +84,9 @@ class ComboQueue:
                 done |= {row["file"] for row in csv.DictReader(handle)}
         return done
 
-    def todoFiles(self, code):
-        done = self.doneFiles(code)
-        return [f for f in self.files if f not in done]
+    def todoFiles(self, unit):
+        done = self.doneFiles(unit)
+        return [f for f in self.filesOf(unit) if f not in done]
 
     def claims(self, code):
         out = {}
@@ -111,7 +128,9 @@ class ComboQueue:
             self._pulled = time.time()
 
     def isFree(self, code, now):
-        if code in self.mine or self.isFinished(code):
+        if code in self.mine or any(self.codeOf(u) == self.codeOf(code) for u in self.mine):
+            return False
+        if self.isFinished(code):
             return False
         holder = self.owner(code, now)
         return holder is None or holder == self.runner
@@ -129,6 +148,10 @@ class ComboQueue:
             self.writeClaim(code)
             sync_results.push(self.repo, f"{self.runner}: claim {code}")
             self.pull(force=True)
+            if self.owner(code) == self.runner:
+                # a runner that claimed at the same moment may not have pushed yet: look once more
+                time.sleep(random.uniform(*CONFIRM_WAIT_S))
+                self.pull(force=True)
             if self.owner(code) == self.runner:
                 return code
             del self.mine[code]  # someone claimed it first

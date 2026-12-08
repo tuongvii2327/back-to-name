@@ -8,8 +8,11 @@ một tiến trình. Nhiều tổ hợp chạy song song trên mọi máy. Khôn
 
 - Danh sách việc = **154 mã của bảng chính** (`configs/combos154.txt`, `combo.mainCodes()`), mã nặng đứng trước.
   `--table full` để dùng cả 2384 mã khác nhau của bảng đầy đủ.
-- Máy rảnh lấy mã đầu tiên **chưa xong và chưa có ai giữ**: ghi `claims/<mã>/<máy>.json`, đẩy lên nhánh.
-  Hai máy lấy cùng lúc thì máy ghi trước giữ, máy kia lấy mã khác.
+- 500 file của mỗi mã chia thành **10 phần** (`--parts`, mỗi phần 50 file). Một phần việc = một phần của một mã
+  (`<mã>-<k>`); trong một phần, file chạy lần lượt trong một tiến trình. Các phần của cùng một mã chạy được trên
+  nhiều máy cùng lúc, nên thời gian chờ phụ thuộc tổng số nhân, không bị kẹt ở một mã dài 14 giờ.
+- Máy rảnh lấy phần đầu tiên **chưa xong và chưa có ai giữ**: ghi `claims/<mã>-<k>/<máy>.json`, đẩy lên nhánh,
+  chờ vài giây rồi kiểm tra lại (hai máy lấy cùng lúc thì máy ghi trước giữ). Một máy không giữ 2 phần của cùng mã.
 - Khi chạy, mỗi file đề xong là một dòng trong `combos/<mã>_e.._s../<máy>.csv` (n, n_max, WA, thời gian…).
   Cứ 10 phút máy đẩy các dòng mới lên và làm mới "nhịp tim" trong file claim của mình.
 - **Xong** = mọi file trong 500 file đã có dòng (gộp CSV của mọi máy từng chạy mã đó); claim ghi `done`.
