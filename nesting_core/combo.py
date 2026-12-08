@@ -100,6 +100,24 @@ def allCodes(engines="NB"):
     return out
 
 
+def pathName(text):
+    """Folder name for a code (or "<code>-<part>", "<code>_e.._s.."): every upper case letter X becomes "_x",
+    so names stay unique on case-insensitive file systems (Windows, macOS). NHmPrSYoT -> _n_hm_pr_s_yo_t."""
+    return "".join("_" + ch.lower() if ch.isupper() else ch for ch in text)
+
+
+def codeFromPath(name):
+    """Inverse of pathName."""
+    out, upper = [], False
+    for ch in name:
+        if ch == "_" and not upper:
+            upper = True
+            continue
+        out.append(ch.upper() if upper else ch)
+        upper = False
+    return "".join(out)
+
+
 def mainCodes():
     """The 154-code main table: NFP, bitmap and multi-resolution off, hug x pairs x 4 optimizers x
     10 strategy sets of B / A / hybrid / portfolio (tiling ideas always on), duplicates removed."""

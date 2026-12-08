@@ -28,6 +28,8 @@ from pathlib import Path
 
 import sync_results
 
+from nesting_core.combo import pathName
+
 LEASE_S = 45 * 60
 PULL_EVERY_S = 60
 CONFIRM_WAIT_S = (4.0, 12.0)  # random wait before re-checking a fresh claim
@@ -72,7 +74,7 @@ class ComboQueue:
         return self.staging / "combos" / self.dir_name(self.codeOf(unit)) / f"{self.runner}.csv"
 
     def claimPath(self, code, runner=None):
-        return self.repo / "claims" / code / f"{runner or self.runner}.json"
+        return self.repo / "claims" / pathName(code) / f"{runner or self.runner}.json"
 
     def doneFiles(self, code):
         done = set()
@@ -90,7 +92,7 @@ class ComboQueue:
 
     def claims(self, code):
         out = {}
-        for path in (self.repo / "claims" / code).glob("*.json"):
+        for path in (self.repo / "claims" / pathName(code)).glob("*.json"):
             try:
                 out[path.stem] = json.loads(path.read_text(encoding="utf-8"))
             except ValueError:

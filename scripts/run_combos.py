@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from nesting_core.combo import configFromSwitches, switchesFromCode  # noqa: E402
+from nesting_core.combo import configFromSwitches, pathName, switchesFromCode  # noqa: E402
 
 POLL_S = 2.0
 IDLE_WAIT_S = 120.0  # queue mode: wait this long before asking again when no code fits
@@ -140,7 +140,13 @@ def main(argv=None):
             order = [c for c in order if c in only]
         staging = ROOT / "results" / "combo_staging" / args.runner
         queue = ComboQueue(
-            args.sync_dir, args.runner, order, fileNames(args), lambda c: csvName(c)[: -len(".csv")], staging, args.parts
+            args.sync_dir,
+            args.runner,
+            order,
+            fileNames(args),
+            lambda c: pathName(csvName(c)[: -len(".csv")]),
+            staging,
+            args.parts,
         )
         waiting = []
     else:
@@ -160,7 +166,7 @@ def main(argv=None):
         cmd = [sys.executable, "-m", "nesting_core.bench", str(args.path), "--code", bench_code, "--workers", "1"]
         files = args.files
         if queue:  # only the files no runner has finished yet; rows go to this runner's own CSV
-            files = logs / f"{code}.files.txt"
+            files = logs / f"{pathName(code)}.files.txt"
             files.write_text("".join(f"{name}\n" for name in queue.todoFiles(code)), encoding="utf-8")
             queue.myCsv(code).parent.mkdir(parents=True, exist_ok=True)
             cmd += ["--out-csv", str(queue.myCsv(code))]
@@ -171,7 +177,7 @@ def main(argv=None):
         for flag, value in extra:
             if value is not None:
                 cmd += [flag, str(value)]
-        handle = open(logs / f"{code}.log", "a", encoding="utf-8")
+        handle = open(logs / f"{pathName(code)}.log", "a", encoding="utf-8")
         env = dict(os.environ, BENCH_HOST=os.environ.get("BENCH_HOST", tag))
         proc = startProcess(cmd, cwd=ROOT, stdout=handle, stderr=subprocess.STDOUT, env=env)
         running.append([code, need, proc, handle])
