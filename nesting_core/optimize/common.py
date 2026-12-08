@@ -3,8 +3,8 @@
 Genome = (order of piece types, angle choice per type). An angle choice k >= 0 fixes the
 type to its k-th candidate angle; -1 lets the engine try every candidate angle.
 
-Fitness (higher is better) = sets of the best tiling + lattice density (< 1), so more sets
-always wins and, at equal sets, a denser cluster lattice wins.
+Fitness (higher is better) = sets + 0.5 * (1 - used length / L) + 0.4 * (1 - cluster box / fabric):
+more sets always wins; at equal sets less fabric used, then a smaller cluster (plan section 4).
 """
 
 import random
@@ -12,6 +12,13 @@ from dataclasses import dataclass
 
 from ..engine import Layout
 from ..strategies.tiling_a import bestTiling
+
+
+def clusterFitness(problem, tiling):
+    """Plan section 4: most sets; ties -> least fabric length used; then smallest cluster box (brief 05, 3)."""
+    used = 1.0 - tiling.used_length / problem.L
+    box = 1.0 - tiling.cluster.width * tiling.cluster.height / (problem.L * problem.W)
+    return tiling.sets + 0.5 * used + 0.4 * box
 
 
 @dataclass(frozen=True)
@@ -26,10 +33,13 @@ class Genome:
 class ClusterProblem:
     """Evaluates genomes by building and tiling a cluster; caches results by genome."""
 
-    def __init__(self, problem, rot180=True, stagger=True, turn90=True, seed=0):
+    def __init__(self, problem, seed=0, **tiling_opts):
+        """tiling_opts: as tiling_a.tilingOptions() (rot180, stagger, turn90, pairs, hug, layout_opts)."""
+        from ..strategies.tiling_a import tilingOptions
+
         self.problem = problem
-        self.options = {"rot180": rot180, "stagger": stagger, "turn90": turn90}
-        base = Layout(problem)
+        self.options = tilingOptions() | tiling_opts
+        base = Layout(problem, **self.options["layout_opts"])
         self.shapes = base.shapes
         self.nfp_cache = base.nfp_cache
         self.rng = random.Random(seed)
@@ -73,9 +83,7 @@ class ClusterProblem:
         if tiling is None:
             result = (-1.0, None)
         else:
-            cell = tiling.dx * tiling.dy
-            density = min(self.problem.A_set * tiling.cluster.sets / cell, 0.999) if cell > 0 else 0.0
-            result = (tiling.sets + density, tiling)
+            result = (clusterFitness(self.problem, tiling), tiling)
         self._memo[genome.key()] = result
         return result
 

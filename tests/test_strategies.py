@@ -84,3 +84,22 @@ def test_solve_cli_writes_valid_output(tmp_path):
     main([str(src), "-o", str(out), "--time", "8"])
     report = check(SMALL, json.loads(out.read_text(encoding="utf-8")))
     assert report["valid"] and report["n"] >= 2
+
+
+@pytest.mark.parametrize("options", [{"pairs": True, "hug": True}, {"optimizer": "ga_sa"}, {"multires": True}])
+@pytest.mark.parametrize("name", ["tiling_a", "hybrid"])
+def test_cluster_options_valid(name, options):
+    _, report = runStrategy(name, SMALL, seconds=4.0, **options)
+    assert report["valid"], report["errors"][:3]
+    assert report["n"] >= 1
+
+
+def test_cluster_nfp_lattice_keeps_gap():
+    from nesting_core.engine import Layout
+    from nesting_core.strategies.tiling_a import buildCluster, latticeFor
+
+    problem = loadProblem(json.loads(json.dumps(SMALL)))
+    base = Layout(problem)
+    cluster, shapes, cache = buildCluster(problem, [0, 0, 1, 2, 2, 3], shapes=base.shapes, nfp_cache=base.nfp_cache)
+    tiling = latticeFor(shapes, cache, cluster, problem.L, problem.W, (0.0, 0.5))
+    assert tiling is not None and tiling.dx > 0 and tiling.dy > 0
