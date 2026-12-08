@@ -1,0 +1,2 @@
+combo,engine_version,strategy,strategy_version,git_commit,run_at,options,tag,time_limit,workers,host,cpu_count,file,valid,n,n_layout,n_max,WA,util,time_s,place_ms,errors,first_error
+NHmPrGYoT,003,hybrid,hybrid:003,3d80794,2026-12-08 10:17:49,"{""bitmap"": false, ""engine"": ""nfp"", ""hug"": true, ""multires"": false, ""optimizer"": ""ga"", ""pairs"": true, ""rot180"": true, ""scorer"": ""hug"", ""stagger"": true}",,100.0,1,gh-a1-16,4,set_000022.json,True,21,21,28,2454777.1583,0.7272,44.65,2232.3,0,
