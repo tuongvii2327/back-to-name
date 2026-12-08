@@ -42,7 +42,7 @@ from .portfolio import _rawJson, layoutFromPoses
 from .strip import SEPARATION_MM, _valid, makeUnits, truncate
 
 STRATEGY_NAME = "chain"
-STRATEGY_VERSION = "002"  # bump when the results of this strategy change
+STRATEGY_VERSION = "003"  # bump when the results of this strategy change
 
 SHELF_GAP_MM = 3.0  # spacing of the pieces put in the free column (more than the 1 mm gap)
 WIDTH_PAD_MM = 5.0  # warm-start strip width above our own extent (sparrow may inflate outlines a little)
