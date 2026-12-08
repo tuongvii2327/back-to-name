@@ -132,3 +132,27 @@ def test_hug_scorer_valid_and_counts_contact():
             assert layout.place(0, set_id, angles=[0.0], scorer=scorer) is not None
     report = check(problem_json, {"placements": _formatNumbers(layout.toPlacements())})
     assert report["valid"], report["errors"][:3]
+
+
+@pytest.mark.parametrize("options", [{"bitmap": True}, {"multires": True}, {"bitmap": True, "multires": True}])
+def test_engine_options_valid(options):
+    from nesting_core.check import check as runCheck
+    from nesting_core.strategies.common import fillSets, pieceOrder
+
+    data = makeInput([{"id": "L", "quantity": 2, "vertices": L_SHAPE}, {"id": "sq", "quantity": 2, "vertices": SQUARE}], 300, 120)
+    problem = loadProblem(data)
+    layout = Layout(problem, **options)
+    fillSets(layout, 0, pieceOrder(problem), float("inf"), max_sets=6)
+    report = runCheck(data, {"placements": _formatNumbers(layout.toPlacements())})
+    assert report["valid"], report["errors"][:3]
+    assert report["n"] >= 3
+
+
+def test_hug_dead_area_nonnegative():
+    from nesting_core.engine import HugScorer
+
+    problem = loadProblem(makeInput([{"id": "sq", "quantity": 3, "vertices": SQUARE}]))
+    layout = Layout(problem)
+    layout.place(0, 0)
+    shape = layout.shapes.get(0, 0.0)
+    assert HugScorer().deadArea(layout, shape, (30.0, 6.0)) >= 0.0

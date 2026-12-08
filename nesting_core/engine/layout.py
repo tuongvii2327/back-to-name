@@ -15,10 +15,15 @@ from shapely import affinity
 from ..check import GAP
 from ..geometry import circleDistance, polygonCircleDistance
 from ..preprocess import placementFromPose
+from .bitmap import OccupancyGrid, corePoints
 from .blf import findBlf
 from .nfp import ForbiddenCache, NfpCache, findNfp
 from .scoring import bottomLeft
 from .shapes import SCALE, ShapeCache
+
+COARSE_SIMPLIFY_TOL = 1.0  # mm, outline tolerance of the coarse hulls used by the multi-resolution search
+TIGHTEN_REACH_MM = 4.0  # how far a coarse pose may slide left / down on exact geometry
+TIGHTEN_TOL_MM = 0.02
 
 CLEARANCE = 1e-7  # mm kept above the gap in the exact check
 BOUNDS_EPS = 1e-9  # mm tolerance on fabric bounds in the exact check
@@ -40,8 +45,15 @@ class Placement:
 class Layout:
     ENGINES = {"nfp": findNfp, "blf": findBlf}
 
-    def __init__(self, problem, engine="nfp", shapes=None, nfp_cache=None):
+    def __init__(self, problem, engine="nfp", shapes=None, nfp_cache=None, bitmap=False, multires=False):
+        """bitmap: idea "lọc nhanh bitmap" (sure collisions rejected on a coarse grid first).
+        multires: idea "đa phân giải" (search on coarser hulls, then tighten on the true shapes)."""
         self.problem = problem
+        self.multires = multires
+        if shapes is None and multires:
+            shapes = ShapeCache(problem, simplify_tol=COARSE_SIMPLIFY_TOL)
+        self.grid = OccupancyGrid(problem.L, problem.W) if bitmap else None
+        self._cores = {}
         self.L = problem.L
         self.W = problem.W
         self.engine = engine
@@ -56,10 +68,24 @@ class Layout:
 
     # ---------- queries ----------
 
+    def coreOf(self, shape):
+        key = (shape.type_index, shape.theta_deg)
+        core = self._cores.get(key)
+        if core is None:
+            core = corePoints(shape.hull)
+            self._cores[key] = core
+        return core
+
+    def surelyHits(self, shape, center):
+        """Bitmap sieve: True only when a collision is certain (False means: check exactly)."""
+        return self.grid is not None and bool(self.placed) and self.grid.surelyHits(self.coreOf(shape), center)
+
     def hullHits(self, shape, center):
         """True when the hull at center overlaps any placed hull."""
         if not self.placed:
             return False
+        if self.surelyHits(shape, center):
+            return True
         minx, miny, maxx, maxy = shape.hull.bounds
         b = self._hull_bounds
         mask = (b[:, 0] <= maxx + center[0]) & (b[:, 2] >= minx + center[0])
@@ -143,6 +169,8 @@ class Layout:
         )
         tb = np.array(shape.bounds) + np.array([center[0], center[1], center[0], center[1]])
         self.placed.append(placement)
+        if self.grid is not None:
+            self.grid.mark(hull)
         self._hull_bounds = np.vstack([self._hull_bounds, hull.bounds])
         self._true_bounds = np.vstack([self._true_bounds, tb])
         return placement
@@ -153,12 +181,35 @@ class Layout:
         found = self.find(type_index, angles, scorer, x_major)
         if found is None:
             return None
-        return self.add(type_index, set_id, found[0], found[1])
+        center = found[1]
+        if self.multires:
+            center = self.tighten(self.shapes.get(type_index, found[0]), center)
+        return self.add(type_index, set_id, found[0], center)
+
+    def tighten(self, shape, center):
+        """Slide a pose found on coarse hulls down, then left, while the TRUE shape stays free."""
+        for dx, dy in ((0.0, -1.0), (-1.0, 0.0), (0.0, -1.0)):
+            lo, hi = 0.0, TIGHTEN_REACH_MM
+            if self.isFree(shape, (center[0] + dx * hi, center[1] + dy * hi)):
+                lo = hi
+            else:
+                while hi - lo > TIGHTEN_TOL_MM:
+                    mid = (lo + hi) / 2
+                    if self.isFree(shape, (center[0] + dx * mid, center[1] + dy * mid)):
+                        lo = mid
+                    else:
+                        hi = mid
+            center = (center[0] + dx * lo, center[1] + dy * lo)
+        return center
 
     def removeSet(self, set_id):
         keep = [i for i, p in enumerate(self.placed) if p.set_id != set_id]
         self.placed = [self.placed[i] for i in keep]
         self.forbidden.clear()
+        if self.grid is not None:
+            self.grid.clear()
+            for p in self.placed:
+                self.grid.mark(p.hull)
         self._hull_bounds = self._hull_bounds[keep].reshape(-1, 4)
         self._true_bounds = self._true_bounds[keep].reshape(-1, 4)
 
