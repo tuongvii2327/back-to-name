@@ -55,7 +55,7 @@ def main(argv=None):
         shutil.copytree(tmp / "train", train)
     env = dict(os.environ, BENCH_HOST=args.runner)
     cmd = [uv, "run", "python", "scripts/run_combos.py", "data/raw/train", "--queue", "--runner", args.runner]
-    cmd += ["--engines", args.engines, "--files", "configs/eval370.txt", "--slots", str(args.slots)]
+    cmd += ["--engines", args.engines, "--files", "configs/eval500.txt", "--slots", str(args.slots)]
     cmd += ["--stop-after", str(args.hours * 3600), "--sync-dir", str(ROOT.parent / "results_repo")]
     cmd += ["--sync-every", "10"]
     run(cmd, cwd=ROOT, env=env)

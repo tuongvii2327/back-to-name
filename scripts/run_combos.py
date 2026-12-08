@@ -79,15 +79,20 @@ def csvName(code):
     return f"{code}_e{ENGINE_VERSION}_s{getStrategy(name).STRATEGY_VERSION}.csv"
 
 
-def queueOrder(engines):
-    """Every distinct code, heaviest first (long codes must start early)."""
+def queueOrder(engines, table="main"):
+    """Codes of the table, heaviest first (long codes must start early).
+    table: "main" = the 154-code main table (combo.mainCodes), "full" = every distinct code of the 2688."""
     from list_combos import estimateSeconds
 
-    from nesting_core.combo import allCodes, uniqueCodes
+    from nesting_core.combo import allCodes, mainCodes, uniqueCodes
 
-    every = allCodes(engines)
-    same = uniqueCodes(every)
-    return sorted((c for c in every if c not in same), key=lambda c: (-estimateSeconds(c) * slotsFor(c), c))
+    if table == "main":
+        codes = [c for c in mainCodes() if c[0] in engines]
+    else:
+        every = allCodes(engines)
+        same = uniqueCodes(every)
+        codes = [c for c in every if c not in same]
+    return sorted(codes, key=lambda c: (-estimateSeconds(c) * slotsFor(c), c))
 
 
 def fileNames(args):
@@ -103,6 +108,7 @@ def main(argv=None):
     parser.add_argument("--queue", action="store_true", help="take codes from the shared queue (needs --sync-dir)")
     parser.add_argument("--runner", default=None, help="queue: unique name of this runner, e.g. colab-an-1")
     parser.add_argument("--engines", default="NB", help="queue: engine letters to take (N, B or NB)")
+    parser.add_argument("--table", default="main", choices=["main", "full"], help="queue: 154-code main table or all 2384")
     parser.add_argument("--slots", type=int, default=os.cpu_count() or 1, help="CPU cores to fill")
     parser.add_argument("--files", default=None, help="text file with the file names (default: every set_*.json)")
     parser.add_argument("--limit", type=int, default=0)
@@ -126,7 +132,7 @@ def main(argv=None):
     if args.queue:
         from combo_queue import ComboQueue
 
-        order = queueOrder(args.engines)
+        order = queueOrder(args.engines, args.table)
         if args.codes:
             only = set(args.codes.read_text(encoding="utf-8").split())
             order = [c for c in order if c in only]

@@ -12,7 +12,9 @@ Code positions (case-sensitive):
     5 multires   R on / r off
     6 optimizer  X none, G GA, S SA, Q GA then SA
     7-8 strategy two letters in the order b a x l y s (b = B, a = A, x = rotate 180, l = row stagger,
-                 y = hybrid, s = parallel portfolio); one strategy -> second letter "o"
+                 y = hybrid, s = parallel portfolio); one strategy -> second letter "o".
+                 Upper case A / Y / S (order b A Y S) = A / hybrid / portfolio with rotate 180 AND row
+                 stagger always on (the 154-code main table, mainCodes()); not mixed with a x l y s.
     9 time       T standard (run.time_limit_s), L long (run.long_time_limit_s)
 """
 
@@ -31,6 +33,7 @@ STRATEGY_LETTERS = (  # code letter, switch name; also the canonical order insid
     ("y", "hybrid"),
     ("s", "portfolio"),
 )
+TILED_LETTERS = (("A", "strategy_a"), ("Y", "hybrid"), ("S", "portfolio"))  # tiling ideas always on
 NO_SECOND = "o"
 TIME_LETTERS = {"T": False, "L": True}
 BASES = {"strategy_b": "greedy_b", "strategy_a": "tiling_a", "hybrid": "hybrid", "portfolio": "portfolio"}
@@ -54,21 +57,28 @@ def switchesFromCode(code, base=None):
             raise ValueError(f"bad letter {ch!r} for {name} in {code!r}")
         sw[name] = ch == upper
     sw["optimizer"] = OPTIMIZERS[code[5]]
-    letters = dict(STRATEGY_LETTERS)
     picked = [c for c in code[6:8] if c != NO_SECOND]
+    tiled = dict(TILED_LETTERS)
+    letters = dict(STRATEGY_LETTERS) if not any(c in tiled for c in picked) else {"b": "strategy_b", **tiled}
     if not picked or any(c not in letters for c in picked) or len(set(picked)) != len(picked):
         raise ValueError(f"bad strategy letters in {code!r}")
     for _, name in STRATEGY_LETTERS:
         sw[name] = False
     for c in picked:
         sw[letters[c]] = True
+    if any(c in tiled for c in picked):
+        sw["rot180"] = sw["stagger"] = True
     sw["long_mode"] = TIME_LETTERS[code[8]]
     return sw
 
 
 def codeFromSwitches(sw):
-    """9-letter code, or None when 0 or more than 2 strategy items are on."""
-    picked = [c for c, name in STRATEGY_LETTERS if sw.get(name)]
+    """9-letter code, or None when the switches are not a row of a combination table."""
+    tiled = [c for c, name in TILED_LETTERS if sw.get(name)]
+    if sw.get("rot180") and sw.get("stagger") and tiled:
+        picked = (["b"] if sw.get("strategy_b") else []) + tiled
+    else:
+        picked = [c for c, name in STRATEGY_LETTERS if sw.get(name)]
     if not 1 <= len(picked) <= 2:
         return None
     flags = "".join(upper if sw.get(name) else upper.lower() for name, upper in FLAGS)
@@ -88,6 +98,18 @@ def allCodes(engines="NB"):
                 for s in strategy_sets:
                     out.append(e + "".join(flags) + o + s + "T")
     return out
+
+
+def mainCodes():
+    """The 154-code main table: NFP, bitmap and multi-resolution off, hug x pairs x 4 optimizers x
+    10 strategy sets of B / A / hybrid / portfolio (tiling ideas always on), duplicates removed."""
+    singles = ["b", "A", "Y", "S"]
+    strategy_sets = [s + NO_SECOND for s in singles] + ["".join(p) for p in itertools.combinations(singles, 2)]
+    codes = [
+        "N" + h + "m" + p + "r" + o + s + "T" for h in ("H", "h") for p in ("P", "p") for o in OPTIMIZERS for s in strategy_sets
+    ]
+    same = uniqueCodes(codes)
+    return [c for c in codes if c not in same]
 
 
 def configKey(code):

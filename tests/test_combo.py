@@ -65,3 +65,28 @@ def test_codes_give_valid_layouts(code):
     report = check(data, {"placements": _formatNumbers(layout.toPlacements())})
     assert report["valid"], report["errors"][:3]
     assert report["n"] >= 1
+
+
+def test_main_table_154_codes():
+    from nesting_core.combo import mainCodes
+
+    codes = mainCodes()
+    assert len(codes) == 154 and len(set(codes)) == 154
+    assert all(c[0] == "N" and c[2] == "m" and c[4] == "r" for c in codes)
+    assert open("configs/combos154.txt", encoding="utf-8").read().split() == codes
+
+
+@pytest.mark.parametrize("code", ["NHmPrXAoT", "NhmprSbST", "NhmprQYST"])
+def test_tiled_letters_turn_tiling_ideas_on(code):
+    sw = switchesFromCode(code)
+    assert sw["rot180"] and sw["stagger"]
+    assert codeFromSwitches(sw) == code
+    for _, opts in configFromSwitches(sw)[1].get("members", [[None, configFromSwitches(sw)[1]]]):
+        if "rot180" in opts:
+            assert opts["rot180"] and opts["stagger"]
+
+
+def test_tiled_letters_not_mixed():
+    for code in ("NhmprXaAT", "NhmprXxYT", "NhmprXySA"):
+        with pytest.raises(ValueError):
+            switchesFromCode(code)

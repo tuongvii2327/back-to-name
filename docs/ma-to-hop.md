@@ -17,6 +17,9 @@ Mỗi tổ hợp trong bảng tổ hợp (engine × tối ưu × chiến lược
 | 7–8 | Chiến lược (1 hoặc 2 mục, theo thứ tự b a x l y s; 1 mục thì chữ thứ 2 là `o`) | `b` = B, `a` = A, `x` = Xoay 180°, `l` = Lệch hàng, `y` = Lai A+B, `s` = Song song |
 | 9 | Thời gian | `T` chuẩn (`run.time_limit_s`), `L` chạy lâu (`run.long_time_limit_s`) |
 
+Chữ hoa `A` / `Y` / `S` ở vị trí 7–8 (thứ tự b A Y S) = A / lai / song song **luôn bật xoay 180° và lệch hàng**;
+không trộn với a x l y s. Dùng cho bảng chính 154 mã (cuối file).
+
 Ví dụ: `NHmPrSbxT` = NFP, ôm sát bật, bitmap tắt, ghép cặp bật, đa phân giải tắt, SA, B + xoay 180°, thời gian chuẩn.
 
 Chạy: `uv run python -m nesting_core.solve in.json -o out.json --code NHmPrSbxT`,
@@ -2728,3 +2731,166 @@ Mã trùng cho kết quả giống hệt mã ở cột *Trùng với*; không c�
 | 2686 | `BhmprQlyT` | BLF | – | – | – | – | GA→SA | Lệch hàng + Lai A+B |  |
 | 2687 | `BhmprQlsT` | BLF | – | – | – | – | GA→SA | Lệch hàng + Song song |  |
 | 2688 | `BhmprQysT` | BLF | – | – | – | – | GA→SA | Lai A+B + Song song |  |
+
+## Bảng chính: 154 mã (chạy trên `configs/eval500.txt`)
+
+NFP; bitmap, đa phân giải tắt; ôm sát × ghép cặp × 4 tối ưu × 10 tập chiến lược (B, A, lai, song song;
+4 đơn + 6 cặp). 160 tổ hợp, bỏ 6 trùng do logic (B đơn có tối ưu không dùng ghép cặp). Danh sách:
+`configs/combos154.txt`.
+
+| STT | Mã | Ôm sát | Ghép cặp | Tối ưu | Chiến lược |
+|---|---|---|---|---|---|
+| 1 | `NHmPrXboT` | ✓ | ✓ | Không | B |
+| 2 | `NHmPrXAoT` | ✓ | ✓ | Không | A |
+| 3 | `NHmPrXYoT` | ✓ | ✓ | Không | Lai A+B |
+| 4 | `NHmPrXSoT` | ✓ | ✓ | Không | Song song |
+| 5 | `NHmPrXbAT` | ✓ | ✓ | Không | B + A |
+| 6 | `NHmPrXbYT` | ✓ | ✓ | Không | B + Lai A+B |
+| 7 | `NHmPrXbST` | ✓ | ✓ | Không | B + Song song |
+| 8 | `NHmPrXAYT` | ✓ | ✓ | Không | A + Lai A+B |
+| 9 | `NHmPrXAST` | ✓ | ✓ | Không | A + Song song |
+| 10 | `NHmPrXYST` | ✓ | ✓ | Không | Lai A+B + Song song |
+| 11 | `NHmPrGboT` | ✓ | ✓ | GA | B |
+| 12 | `NHmPrGAoT` | ✓ | ✓ | GA | A |
+| 13 | `NHmPrGYoT` | ✓ | ✓ | GA | Lai A+B |
+| 14 | `NHmPrGSoT` | ✓ | ✓ | GA | Song song |
+| 15 | `NHmPrGbAT` | ✓ | ✓ | GA | B + A |
+| 16 | `NHmPrGbYT` | ✓ | ✓ | GA | B + Lai A+B |
+| 17 | `NHmPrGbST` | ✓ | ✓ | GA | B + Song song |
+| 18 | `NHmPrGAYT` | ✓ | ✓ | GA | A + Lai A+B |
+| 19 | `NHmPrGAST` | ✓ | ✓ | GA | A + Song song |
+| 20 | `NHmPrGYST` | ✓ | ✓ | GA | Lai A+B + Song song |
+| 21 | `NHmPrSboT` | ✓ | ✓ | SA | B |
+| 22 | `NHmPrSAoT` | ✓ | ✓ | SA | A |
+| 23 | `NHmPrSYoT` | ✓ | ✓ | SA | Lai A+B |
+| 24 | `NHmPrSSoT` | ✓ | ✓ | SA | Song song |
+| 25 | `NHmPrSbAT` | ✓ | ✓ | SA | B + A |
+| 26 | `NHmPrSbYT` | ✓ | ✓ | SA | B + Lai A+B |
+| 27 | `NHmPrSbST` | ✓ | ✓ | SA | B + Song song |
+| 28 | `NHmPrSAYT` | ✓ | ✓ | SA | A + Lai A+B |
+| 29 | `NHmPrSAST` | ✓ | ✓ | SA | A + Song song |
+| 30 | `NHmPrSYST` | ✓ | ✓ | SA | Lai A+B + Song song |
+| 31 | `NHmPrQboT` | ✓ | ✓ | GA→SA | B |
+| 32 | `NHmPrQAoT` | ✓ | ✓ | GA→SA | A |
+| 33 | `NHmPrQYoT` | ✓ | ✓ | GA→SA | Lai A+B |
+| 34 | `NHmPrQSoT` | ✓ | ✓ | GA→SA | Song song |
+| 35 | `NHmPrQbAT` | ✓ | ✓ | GA→SA | B + A |
+| 36 | `NHmPrQbYT` | ✓ | ✓ | GA→SA | B + Lai A+B |
+| 37 | `NHmPrQbST` | ✓ | ✓ | GA→SA | B + Song song |
+| 38 | `NHmPrQAYT` | ✓ | ✓ | GA→SA | A + Lai A+B |
+| 39 | `NHmPrQAST` | ✓ | ✓ | GA→SA | A + Song song |
+| 40 | `NHmPrQYST` | ✓ | ✓ | GA→SA | Lai A+B + Song song |
+| 41 | `NHmprXboT` | ✓ | – | Không | B |
+| 42 | `NHmprXAoT` | ✓ | – | Không | A |
+| 43 | `NHmprXYoT` | ✓ | – | Không | Lai A+B |
+| 44 | `NHmprXSoT` | ✓ | – | Không | Song song |
+| 45 | `NHmprXbAT` | ✓ | – | Không | B + A |
+| 46 | `NHmprXbYT` | ✓ | – | Không | B + Lai A+B |
+| 47 | `NHmprXbST` | ✓ | – | Không | B + Song song |
+| 48 | `NHmprXAYT` | ✓ | – | Không | A + Lai A+B |
+| 49 | `NHmprXAST` | ✓ | – | Không | A + Song song |
+| 50 | `NHmprXYST` | ✓ | – | Không | Lai A+B + Song song |
+| 51 | `NHmprGAoT` | ✓ | – | GA | A |
+| 52 | `NHmprGYoT` | ✓ | – | GA | Lai A+B |
+| 53 | `NHmprGSoT` | ✓ | – | GA | Song song |
+| 54 | `NHmprGbAT` | ✓ | – | GA | B + A |
+| 55 | `NHmprGbYT` | ✓ | – | GA | B + Lai A+B |
+| 56 | `NHmprGbST` | ✓ | – | GA | B + Song song |
+| 57 | `NHmprGAYT` | ✓ | – | GA | A + Lai A+B |
+| 58 | `NHmprGAST` | ✓ | – | GA | A + Song song |
+| 59 | `NHmprGYST` | ✓ | – | GA | Lai A+B + Song song |
+| 60 | `NHmprSAoT` | ✓ | – | SA | A |
+| 61 | `NHmprSYoT` | ✓ | – | SA | Lai A+B |
+| 62 | `NHmprSSoT` | ✓ | – | SA | Song song |
+| 63 | `NHmprSbAT` | ✓ | – | SA | B + A |
+| 64 | `NHmprSbYT` | ✓ | – | SA | B + Lai A+B |
+| 65 | `NHmprSbST` | ✓ | – | SA | B + Song song |
+| 66 | `NHmprSAYT` | ✓ | – | SA | A + Lai A+B |
+| 67 | `NHmprSAST` | ✓ | – | SA | A + Song song |
+| 68 | `NHmprSYST` | ✓ | – | SA | Lai A+B + Song song |
+| 69 | `NHmprQAoT` | ✓ | – | GA→SA | A |
+| 70 | `NHmprQYoT` | ✓ | – | GA→SA | Lai A+B |
+| 71 | `NHmprQSoT` | ✓ | – | GA→SA | Song song |
+| 72 | `NHmprQbAT` | ✓ | – | GA→SA | B + A |
+| 73 | `NHmprQbYT` | ✓ | – | GA→SA | B + Lai A+B |
+| 74 | `NHmprQbST` | ✓ | – | GA→SA | B + Song song |
+| 75 | `NHmprQAYT` | ✓ | – | GA→SA | A + Lai A+B |
+| 76 | `NHmprQAST` | ✓ | – | GA→SA | A + Song song |
+| 77 | `NHmprQYST` | ✓ | – | GA→SA | Lai A+B + Song song |
+| 78 | `NhmPrXboT` | – | ✓ | Không | B |
+| 79 | `NhmPrXAoT` | – | ✓ | Không | A |
+| 80 | `NhmPrXYoT` | – | ✓ | Không | Lai A+B |
+| 81 | `NhmPrXSoT` | – | ✓ | Không | Song song |
+| 82 | `NhmPrXbAT` | – | ✓ | Không | B + A |
+| 83 | `NhmPrXbYT` | – | ✓ | Không | B + Lai A+B |
+| 84 | `NhmPrXbST` | – | ✓ | Không | B + Song song |
+| 85 | `NhmPrXAYT` | – | ✓ | Không | A + Lai A+B |
+| 86 | `NhmPrXAST` | – | ✓ | Không | A + Song song |
+| 87 | `NhmPrXYST` | – | ✓ | Không | Lai A+B + Song song |
+| 88 | `NhmPrGboT` | – | ✓ | GA | B |
+| 89 | `NhmPrGAoT` | – | ✓ | GA | A |
+| 90 | `NhmPrGYoT` | – | ✓ | GA | Lai A+B |
+| 91 | `NhmPrGSoT` | – | ✓ | GA | Song song |
+| 92 | `NhmPrGbAT` | – | ✓ | GA | B + A |
+| 93 | `NhmPrGbYT` | – | ✓ | GA | B + Lai A+B |
+| 94 | `NhmPrGbST` | – | ✓ | GA | B + Song song |
+| 95 | `NhmPrGAYT` | – | ✓ | GA | A + Lai A+B |
+| 96 | `NhmPrGAST` | – | ✓ | GA | A + Song song |
+| 97 | `NhmPrGYST` | – | ✓ | GA | Lai A+B + Song song |
+| 98 | `NhmPrSboT` | – | ✓ | SA | B |
+| 99 | `NhmPrSAoT` | – | ✓ | SA | A |
+| 100 | `NhmPrSYoT` | – | ✓ | SA | Lai A+B |
+| 101 | `NhmPrSSoT` | – | ✓ | SA | Song song |
+| 102 | `NhmPrSbAT` | – | ✓ | SA | B + A |
+| 103 | `NhmPrSbYT` | – | ✓ | SA | B + Lai A+B |
+| 104 | `NhmPrSbST` | – | ✓ | SA | B + Song song |
+| 105 | `NhmPrSAYT` | – | ✓ | SA | A + Lai A+B |
+| 106 | `NhmPrSAST` | – | ✓ | SA | A + Song song |
+| 107 | `NhmPrSYST` | – | ✓ | SA | Lai A+B + Song song |
+| 108 | `NhmPrQboT` | – | ✓ | GA→SA | B |
+| 109 | `NhmPrQAoT` | – | ✓ | GA→SA | A |
+| 110 | `NhmPrQYoT` | – | ✓ | GA→SA | Lai A+B |
+| 111 | `NhmPrQSoT` | – | ✓ | GA→SA | Song song |
+| 112 | `NhmPrQbAT` | – | ✓ | GA→SA | B + A |
+| 113 | `NhmPrQbYT` | – | ✓ | GA→SA | B + Lai A+B |
+| 114 | `NhmPrQbST` | – | ✓ | GA→SA | B + Song song |
+| 115 | `NhmPrQAYT` | – | ✓ | GA→SA | A + Lai A+B |
+| 116 | `NhmPrQAST` | – | ✓ | GA→SA | A + Song song |
+| 117 | `NhmPrQYST` | – | ✓ | GA→SA | Lai A+B + Song song |
+| 118 | `NhmprXboT` | – | – | Không | B |
+| 119 | `NhmprXAoT` | – | – | Không | A |
+| 120 | `NhmprXYoT` | – | – | Không | Lai A+B |
+| 121 | `NhmprXSoT` | – | – | Không | Song song |
+| 122 | `NhmprXbAT` | – | – | Không | B + A |
+| 123 | `NhmprXbYT` | – | – | Không | B + Lai A+B |
+| 124 | `NhmprXbST` | – | – | Không | B + Song song |
+| 125 | `NhmprXAYT` | – | – | Không | A + Lai A+B |
+| 126 | `NhmprXAST` | – | – | Không | A + Song song |
+| 127 | `NhmprXYST` | – | – | Không | Lai A+B + Song song |
+| 128 | `NhmprGAoT` | – | – | GA | A |
+| 129 | `NhmprGYoT` | – | – | GA | Lai A+B |
+| 130 | `NhmprGSoT` | – | – | GA | Song song |
+| 131 | `NhmprGbAT` | – | – | GA | B + A |
+| 132 | `NhmprGbYT` | – | – | GA | B + Lai A+B |
+| 133 | `NhmprGbST` | – | – | GA | B + Song song |
+| 134 | `NhmprGAYT` | – | – | GA | A + Lai A+B |
+| 135 | `NhmprGAST` | – | – | GA | A + Song song |
+| 136 | `NhmprGYST` | – | – | GA | Lai A+B + Song song |
+| 137 | `NhmprSAoT` | – | – | SA | A |
+| 138 | `NhmprSYoT` | – | – | SA | Lai A+B |
+| 139 | `NhmprSSoT` | – | – | SA | Song song |
+| 140 | `NhmprSbAT` | – | – | SA | B + A |
+| 141 | `NhmprSbYT` | – | – | SA | B + Lai A+B |
+| 142 | `NhmprSbST` | – | – | SA | B + Song song |
+| 143 | `NhmprSAYT` | – | – | SA | A + Lai A+B |
+| 144 | `NhmprSAST` | – | – | SA | A + Song song |
+| 145 | `NhmprSYST` | – | – | SA | Lai A+B + Song song |
+| 146 | `NhmprQAoT` | – | – | GA→SA | A |
+| 147 | `NhmprQYoT` | – | – | GA→SA | Lai A+B |
+| 148 | `NhmprQSoT` | – | – | GA→SA | Song song |
+| 149 | `NhmprQbAT` | – | – | GA→SA | B + A |
+| 150 | `NhmprQbYT` | – | – | GA→SA | B + Lai A+B |
+| 151 | `NhmprQbST` | – | – | GA→SA | B + Song song |
+| 152 | `NhmprQAYT` | – | – | GA→SA | A + Lai A+B |
+| 153 | `NhmprQAST` | – | – | GA→SA | A + Song song |
+| 154 | `NhmprQYST` | – | – | GA→SA | Lai A+B + Song song |

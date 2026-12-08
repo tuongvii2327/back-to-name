@@ -1,17 +1,18 @@
 # Chạy bảng tổ hợp trên nhiều máy (hàng đợi chung)
 
-Mỗi tổ hợp (mã 9 chữ cái, `docs/ma-to-hop.md`) chạy **370 file của `configs/eval370.txt` lần lượt** trong
+Mỗi tổ hợp (mã 9 chữ cái, `docs/ma-to-hop.md`) chạy **500 file của `configs/eval500.txt` lần lượt** trong
 một tiến trình. Nhiều tổ hợp chạy song song trên mọi máy. Không chia việc trước: mọi máy lấy việc từ
 **một hàng đợi chung** nằm trong nhánh `results` của repo chính, nên thêm / bớt máy lúc nào cũng được.
 
 ## Hàng đợi hoạt động thế nào
 
-- Danh sách việc = 2384 mã khác nhau, mã nặng (chạy lâu) đứng trước.
+- Danh sách việc = **154 mã của bảng chính** (`configs/combos154.txt`, `combo.mainCodes()`), mã nặng đứng trước.
+  `--table full` để dùng cả 2384 mã khác nhau của bảng đầy đủ.
 - Máy rảnh lấy mã đầu tiên **chưa xong và chưa có ai giữ**: ghi `claims/<mã>/<máy>.json`, đẩy lên nhánh.
   Hai máy lấy cùng lúc thì máy ghi trước giữ, máy kia lấy mã khác.
 - Khi chạy, mỗi file đề xong là một dòng trong `combos/<mã>_e.._s../<máy>.csv` (n, n_max, WA, thời gian…).
   Cứ 10 phút máy đẩy các dòng mới lên và làm mới "nhịp tim" trong file claim của mình.
-- **Xong** = mọi file trong 370 file đã có dòng (gộp CSV của mọi máy từng chạy mã đó); claim ghi `done`.
+- **Xong** = mọi file trong 500 file đã có dòng (gộp CSV của mọi máy từng chạy mã đó); claim ghi `done`.
 - **Ngắt giữa chừng** (Ctrl+C, hết phiên, `--stop-after`): máy đẩy hết dòng đã có rồi xoá claim → mã về lại
   hàng đợi, máy sau chạy tiếp từ file chưa có dòng.
 - **Máy mất kết nối / sleep / bị tắt đột ngột**: nhịp tim ngừng; sau 45 phút claim hết hạn → máy khác nhận
@@ -47,7 +48,7 @@ Một ô duy nhất (mẫu ở đầu `scripts/notebook_runner.py`), chỉ đổ
 ## 3. Máy local
 
 ```bash
-uv run python scripts/run_combos.py data/raw/train --queue --runner local-vi --files configs/eval370.txt \
+uv run python scripts/run_combos.py data/raw/train --queue --runner local-vi --files configs/eval500.txt \
     --slots 14 --sync-dir ../results_repo
 ```
 
@@ -60,19 +61,23 @@ Dừng bằng Ctrl+C lúc nào cũng được (đẩy hết dòng đã có lên 
 uv run python scripts/collect_results.py      # kéo nhánh results + results/combos_summary.csv
 ```
 
-`combos_summary.csv`: mỗi mã một dòng: `n_total`, `n_max_total`, `WA_total` (tổng 370 file), `invalid`,
+`combos_summary.csv`: mỗi mã một dòng: `n_total`, `n_max_total`, `WA_total` (tổng 500 file), `invalid`,
 `complete`, `hosts` (máy nào đã chạy), thời gian. Xếp theo n tổng giảm dần. Chạy lúc nào cũng được để xem tiến độ.
 
-## Tập 370 file (`configs/eval370.txt`)
+## Bảng chính 154 mã
 
-Chọn từ 1000 file bằng lấy mẫu phân tầng: 11 đặc trưng bộ (số loại, số mảnh, A_bộ, n_max, diện tích mảnh lớn / nhỏ
-nhất, độ lõm, tỉ lệ hộp bao, tỉ trọng mảnh lớn nhất, kích thước hộp bao lớn nhất) chuẩn hoá, chia ~92 cụm
-k-means (khoảng 4 file một cụm được chọn), mỗi cụm lấy đúng 37 % số file, rải đều dọc trục chính của cụm.
-Thử mọi cỡ 200–400 (bước 10), mỗi cỡ 40 cách chia cụm; giữ bộ có độ lệch phân bố nhỏ nhất. Cỡ 370 khớp nhất.
+NFP; bitmap và đa phân giải tắt; ôm sát bật/tắt × ghép cặp bật/tắt × 4 kiểu tối ưu × 10 tập chiến lược
+(B, A, lai, song song: 4 đơn + 6 cặp; A / lai / song song luôn bật xoay 180° và lệch hàng, viết chữ hoa A / Y / S).
+160 tổ hợp, bỏ 6 trùng do logic (B đơn có tối ưu không dùng ghép cặp) → 154. BLF, bitmap, đa phân giải, xoay 180°,
+lệch hàng được đo sau bằng ablation trên các mã đứng đầu (plan mục 8).
+
+## Tập 500 file (`configs/eval500.txt`)
+
+Lấy mẫu phân tầng từ 1000 file: 11 đặc trưng bộ (số loại, số mảnh, A_bộ, n_max, diện tích mảnh lớn / nhỏ nhất,
+độ lõm, tỉ lệ hộp bao, tỉ trọng mảnh lớn nhất, kích thước hộp bao lớn nhất) chuẩn hoá, chia 100 cụm k-means, mỗi
+cụm lấy đúng một nửa, rải đều dọc trục chính của cụm.
 
 Kiểm chứng:
-- Phân bố 11 đặc trưng: KS D lớn nhất 0,027 (mẫu ngẫu nhiên cùng cỡ trung bình 0,052); trung bình lệch tối đa
-  0,023 độ lệch chuẩn; độ rộng phân bố lệch tối đa 3,7 %.
-- Chạy thật 2 tổ hợp (A, lai) trên đủ 1000 file (không dùng để chọn file): n/n_max trung bình 0,6329 / 0,6318 (A)
-  và 0,6966 / 0,6965 (lai); chênh lệch lai − A mỗi file 1,641 / 1,642 bộ. Mọi độ lệch nhỏ hơn nhiều so với độ dao
-  động của một mẫu 370 file ngẫu nhiên (±0,004 / ±0,003 / ±0,08).
+- Phân bố 11 đặc trưng: KS p ≥ 0,99 so với 1000 file.
+- Chạy thật 2 tổ hợp (A, lai) trên đủ 1000 file: n/n_max trung bình 0,6304 / 0,6318 (A) và 0,6957 / 0,6965 (lai);
+  chênh lệch lai − A mỗi file 1,68 / 1,64 bộ (độ lệch 0,04 < độ dao động 0,06 của một mẫu 500 ngẫu nhiên).

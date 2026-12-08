@@ -23,6 +23,7 @@ from nesting_core.combo import (  # noqa: E402
     STRATEGY_LETTERS,
     allCodes,
     configFromSwitches,
+    mainCodes,
     switchesFromCode,
     uniqueCodes,
 )
@@ -79,6 +80,9 @@ def writeDoc(codes, same):
         + " |",
         "| 9 | Thời gian | `T` chuẩn (`run.time_limit_s`), `L` chạy lâu (`run.long_time_limit_s`) |",
         "",
+        "Chữ hoa `A` / `Y` / `S` ở vị trí 7–8 (thứ tự b A Y S) = A / lai / song song **luôn bật xoay 180° và lệch hàng**;",
+        "không trộn với a x l y s. Dùng cho bảng chính 154 mã (cuối file).",
+        "",
         "Ví dụ: `NHmPrSbxT` = NFP, ôm sát bật, bitmap tắt, ghép cặp bật, đa phân giải tắt, SA, B + xoay 180°, thời gian chuẩn.",
         "",
         "Chạy: `uv run python -m nesting_core.solve in.json -o out.json --code NHmPrSbxT`,",
@@ -108,6 +112,24 @@ def writeDoc(codes, same):
         row = [str(k), f"`{code}`", ENGINES[code[0]].upper(), *flags, OPT_NAMES[code[5]], strategyText(code)]
         row.append(f"`{same[code]}`" if code in same else "")
         lines.append("| " + " | ".join(row) + " |")
+    main = mainCodes()
+    lines += [
+        "",
+        f"## Bảng chính: {len(main)} mã (chạy trên `configs/eval500.txt`)",
+        "",
+        "NFP; bitmap, đa phân giải tắt; ôm sát × ghép cặp × 4 tối ưu × 10 tập chiến lược (B, A, lai, song song;",
+        "4 đơn + 6 cặp). 160 tổ hợp, bỏ 6 trùng do logic (B đơn có tối ưu không dùng ghép cặp). Danh sách:",
+        "`configs/combos154.txt`.",
+        "",
+        "| STT | Mã | Ôm sát | Ghép cặp | Tối ưu | Chiến lược |",
+        "|---|---|---|---|---|---|",
+    ]
+    names = {"b": "B", "A": "A", "Y": "Lai A+B", "S": "Song song"}
+    for k, code in enumerate(main, start=1):
+        strat = " + ".join(names[c] for c in code[6:8] if c != NO_SECOND)
+        hug = "✓" if code[1] == "H" else "–"
+        pairs = "✓" if code[3] == "P" else "–"
+        lines.append(f"| {k} | `{code}` | {hug} | {pairs} | {OPT_NAMES[code[5]]} | {strat} |")
     DOC.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("wrote", DOC)
 
