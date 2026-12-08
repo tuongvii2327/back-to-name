@@ -27,3 +27,11 @@ def test_svg_flips_y_axis():
 def test_dxf_has_entities():
     dxf = layoutDxf(DATA, SOLUTION)
     assert dxf.count("POLYLINE") == 2 and "CIRCLE" in dxf and dxf.rstrip().endswith("EOF")
+
+
+def test_interactive_svg_focus_and_highlight():
+    from app.render import interactiveSvg
+
+    html = interactiveSvg(DATA, SOLUTION, highlight=[0], focus=(0, 0, 10, 10))
+    assert 'id="lay"' in html and 'stroke="red"' in html and "addEventListener('wheel'" in html
+    assert 'viewBox="0 0 100 50"' not in html
