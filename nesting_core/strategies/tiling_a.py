@@ -111,7 +111,9 @@ def _placePair(layout, pair, set_id, scorer, angles=None):
     return layout.place(tb, set_id, angles=angles.get(tb) if angles else None, scorer=scorer) is not None
 
 
-def buildCluster(problem, sequence, angles=None, shapes=None, nfp_cache=None, pairs=False, hug=False, layout_opts=None):
+def buildCluster(
+    problem, sequence, angles=None, shapes=None, nfp_cache=None, pairs=False, hug=False, layout_opts=None, pair_scores=None
+):
     """One set packed into a small bounding box: (Cluster, shapes, nfp_cache), or None if it does not fit."""
     layout = Layout(problem, engine="nfp", shapes=shapes, nfp_cache=nfp_cache, **(layout_opts or {}))
     scorer = hugBboxScorer if hug else bboxScorer
@@ -119,7 +121,9 @@ def buildCluster(problem, sequence, angles=None, shapes=None, nfp_cache=None, pa
     if pairs:
         from ..pairing import findPairs, planPairs
 
-        chosen, _ = planPairs(problem, findPairs(problem, shapes=layout.shapes, nfp_cache=layout.nfp_cache))
+        chosen, _ = planPairs(
+            problem, findPairs(problem, shapes=layout.shapes, nfp_cache=layout.nfp_cache, pair_scores=pair_scores)
+        )
         rest = list(sequence)
         plan = []
         for pair in chosen:
@@ -309,9 +313,10 @@ def bestTiling(
     pairs=False,
     hug=False,
     layout_opts=None,
+    pair_scores=None,
 ):
     """Best Tiling over the enabled variants, or None."""
-    built = buildCluster(problem, sequence, angles, shapes, nfp_cache, pairs, hug, layout_opts)
+    built = buildCluster(problem, sequence, angles, shapes, nfp_cache, pairs, hug, layout_opts, pair_scores)
     if built is None:
         return None
     base, shapes, nfp_cache = built
@@ -353,13 +358,21 @@ def layoutFromTiling(problem, tiling, shapes=None, nfp_cache=None, engine="nfp",
     return layout
 
 
-def tilingOptions(rot180=True, stagger=True, turn90=True, pairs=False, hug=False, bitmap=False, multires=False):
+def tilingOptions(rot180=True, stagger=True, turn90=True, pairs=False, hug=False, bitmap=False, multires=False, pair_scores=None):
     """Options shared by bestTiling / ClusterProblem."""
     layout_opts = {"bitmap": bitmap, "multires": multires}
-    return {"rot180": rot180, "stagger": stagger, "turn90": turn90, "pairs": pairs, "hug": hug, "layout_opts": layout_opts}
+    return {
+        "rot180": rot180,
+        "stagger": stagger,
+        "turn90": turn90,
+        "pairs": pairs,
+        "hug": hug,
+        "layout_opts": layout_opts,
+        "pair_scores": pair_scores,
+    }
 
 
-def planTiling(problem, deadline, tiling_opts=None, order=None, angles=None, optimizer="none", seed=0):
+def planTiling(problem, deadline, tiling_opts=None, order=None, angles=None, optimizer="none", seed=0, seeds=None):
     """Best tiling: from the default order, or improved by an optimizer until the deadline.
 
     Returns (tiling or None, shapes, nfp_cache).
@@ -369,8 +382,8 @@ def planTiling(problem, deadline, tiling_opts=None, order=None, angles=None, opt
         from ..optimize import ClusterProblem, Genome, runOptimizer
 
         cp = ClusterProblem(problem, seed=seed, **tiling_opts)
-        start = None
-        if order is not None:  # idea "khởi tạo bằng AI": start from a given (e.g. model) order
+        start = list(seeds) if seeds else None  # idea "khởi tạo GA bằng AI"
+        if start is None and order is not None:  # idea "khởi tạo bằng AI": start from a given (e.g. model) order
             start = Genome(tuple(order), tuple(-1 for _ in problem.types))
         _, _, tiling = runOptimizer(optimizer, cp, deadline, start)
         return tiling, cp.shapes, cp.nfp_cache
@@ -394,10 +407,12 @@ def solve(
     optimizer="none",
     opt_frac=0.85,
     seed=0,
+    seeds=None,
+    pair_scores=None,
 ):
     t0 = time.perf_counter()
-    opts = tilingOptions(rot180, stagger, turn90, pairs, hug, bitmap, multires)
-    tiling, shapes, nfp_cache = planTiling(problem, t0 + opt_frac * (deadline - t0), opts, order, angles, optimizer, seed)
+    opts = tilingOptions(rot180, stagger, turn90, pairs, hug, bitmap, multires, pair_scores)
+    tiling, shapes, nfp_cache = planTiling(problem, t0 + opt_frac * (deadline - t0), opts, order, angles, optimizer, seed, seeds)
     if tiling is None:
         return Layout(problem, shapes=shapes, nfp_cache=nfp_cache)
     return layoutFromTiling(problem, tiling, shapes, nfp_cache, layout_opts=opts["layout_opts"])

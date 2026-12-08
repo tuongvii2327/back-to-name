@@ -65,7 +65,9 @@ def main(argv=None):
     parser.add_argument("--out", type=Path, default=MODEL_DIR / "model2_strategy.joblib")
     args = parser.parse_args(argv)
     rows = loadRows(args.runs_csv)
-    train, val = splitByFile(rows)
+    from ..split import splitRows
+
+    train, val = splitRows(rows)
     model = makeModel()
     x, y = xy(train)
     model.fit(x, y)

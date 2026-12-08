@@ -29,6 +29,8 @@ dev = [
 ml = [
     "gymnasium>=1.4.0",
     "optuna>=5.1.0",
+    "pandas>=3.1.2",
+    "pyarrow>=26.0.1",
     "scikit-learn>=1.9.1",
 ]
 rl = [

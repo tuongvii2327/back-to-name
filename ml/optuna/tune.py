@@ -77,7 +77,10 @@ def main(argv=None):
         return n_mean - TIME_PENALTY * t_mean
 
     study = optuna.create_study(
-        study_name=f"tune_{args.target}", storage=args.storage, load_if_exists=True, direction="maximize",
+        study_name=f"tune_{args.target}",
+        storage=args.storage,
+        load_if_exists=True,
+        direction="maximize",
         sampler=optuna.samplers.TPESampler(seed=0),
     )
     study.optimize(objective, n_trials=args.trials)

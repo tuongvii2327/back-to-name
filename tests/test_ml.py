@@ -46,3 +46,21 @@ def test_cluster_env_random_episode(tmp_path):
         obs, reward, done, _, _ = env.step(action)
         total += reward
     assert 0.0 < total <= 1.0
+
+
+def test_ai_genomes_and_scorer_without_models():
+    from ml.predict import LearnedScorer, aiGenomes, pairScores, predictOrder
+
+    problem = loadProblem(SMALL)
+    assert predictOrder({}, problem) is None and pairScores({}, problem) is None
+    assert aiGenomes({}, problem, [[0.0]] * 2) == []
+    pts = np.array([[5.0, 1.0], [1.0, 2.0]])
+    assert np.argmin(LearnedScorer({})(None, None, pts)) == 1
+
+
+def test_split_by_file_disjoint():
+    from ml.split import splitRows
+
+    rows = [{"file": f"f{i % 10}"} for i in range(50)]
+    train, val = splitRows(rows)
+    assert {r["file"] for r in train}.isdisjoint({r["file"] for r in val}) and val

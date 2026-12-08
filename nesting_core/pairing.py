@@ -149,14 +149,21 @@ def _buildPair(problem, shapes, ia, ib, conv, phi, offset):
     return PiecePair(ia, ib, float(phi), offset, conv, float(gain), true_poly, hull, float(width_min))
 
 
-def findPairs(problem, convexity_min=CONVEXITY_MIN, cross_top_k=CROSS_TOP_K, shapes=None, nfp_cache=None):
-    """Best pair for every candidate (a, b), sorted by convexity (best first)."""
+def findPairs(problem, convexity_min=CONVEXITY_MIN, cross_top_k=CROSS_TOP_K, shapes=None, nfp_cache=None, pair_scores=None):
+    """Best pair for every candidate (a, b), sorted by convexity (best first).
+
+    pair_scores: optional {(a, b): probability} from the pair model ("model cặp ghép"); then the cross
+    pairs tried are the best-scored ones instead of those among the K largest types."""
     shapes = shapes if shapes is not None else ShapeCache(problem)
     nfp_cache = nfp_cache if nfp_cache is not None else NfpCache()
     polys = [i for i, t in enumerate(problem.types) if t.kind == "poly"]
     jobs = [(i, i, SELF_ANGLES_DEG) for i in polys if problem.types[i].quantity >= 2]
-    big = sorted(polys, key=lambda i: -problem.types[i].area)[:cross_top_k]
-    jobs += [(a, b, CROSS_ANGLES_DEG) for k, a in enumerate(big) for b in big[k + 1 :]]
+    if pair_scores:
+        cross = sorted(((p, a, b) for (a, b), p in pair_scores.items() if a != b), reverse=True)
+        jobs += [(a, b, CROSS_ANGLES_DEG) for _, a, b in cross[: cross_top_k * (cross_top_k - 1) // 2]]
+    else:
+        big = sorted(polys, key=lambda i: -problem.types[i].area)[:cross_top_k]
+        jobs += [(a, b, CROSS_ANGLES_DEG) for k, a in enumerate(big) for b in big[k + 1 :]]
     pairs = []
     for ia, ib, angles in jobs:
         found = _bestPose(problem, shapes, nfp_cache, ia, ib, angles)
