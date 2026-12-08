@@ -132,10 +132,14 @@ def _optimized(problem, deadline, optimizer, opt_frac, eval_cap_s, seed, scorer,
     start = list(seeds) if seeds else None  # idea "khởi tạo GA bằng AI"
     if start is None and order is not None:
         start = Genome(tuple(order), tuple(-1 for _ in problem.types))
-    _, genome, _ = runOptimizer(optimizer, op, t0 + opt_frac * (deadline - t0), start)
+    from .common import setCount
+
+    _, genome, evaluated = runOptimizer(optimizer, op, t0 + opt_frac * (deadline - t0), start)
     # final run of the winner with all the remaining time (evaluations were capped)
     layout = Layout(problem, shapes=op.shapes, nfp_cache=op.nfp_cache, bitmap=bitmap, multires=multires)
     fillSets(layout, 0, op.sequence(genome), deadline, scorer, op.angles(genome))
+    if evaluated is not None and setCount(evaluated) > setCount(layout):
+        layout = evaluated  # the final run had less time than the capped evaluation
     if gap_fill and timeLeft(deadline) > 0:
         gapFill(layout, deadline, scorer, list(genome.order))
     return layout

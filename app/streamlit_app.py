@@ -48,7 +48,10 @@ def runWithProgress(data, strategy, options, seconds):
 
     def work():
         t0 = time.perf_counter()
-        box["layout"] = getStrategy(strategy).solve(problem, t0 + seconds, **options)
+        try:
+            box["layout"] = getStrategy(strategy).solve(problem, t0 + seconds, **options)
+        except Exception as exc:  # shown in the page instead of a KeyError on box["layout"]
+            box["error"] = exc
         box["elapsed"] = time.perf_counter() - t0
 
     thread = threading.Thread(target=work, daemon=True)
@@ -60,6 +63,8 @@ def runWithProgress(data, strategy, options, seconds):
         bar.progress(min(el / seconds, 1.0), text=f"Đang xếp ({strategy}): {el:.0f} / {seconds} s")
         time.sleep(0.25)
     bar.empty()
+    if "error" in box:
+        raise RuntimeError(f"solver {strategy} failed: {box['error']}") from box["error"]
     layout = box["layout"]
     return {
         "data": data,
@@ -126,9 +131,7 @@ with tab_run:
             if report["valid"]:
                 st.success("Hợp lệ theo checker nội bộ")
             highlight, focus = (), None
-            if report["valid"]:
-                pass
-            else:
+            if not report["valid"]:
                 st.error(f"{len(report['errors'])} lỗi checker — chọn một lỗi để zoom tới cặp mảnh vi phạm")
                 errs = report["errors"][:200]
                 labels = [
