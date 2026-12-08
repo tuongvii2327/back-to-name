@@ -111,3 +111,44 @@ class ClusterProblem:
         order = tuple(rest[:a]) + middle + tuple(rest[a:])
         choice = tuple(m if self.rng.random() < 0.5 else f for m, f in zip(mother.angle_choice, father.angle_choice, strict=True))
         return Genome(order, choice)
+
+
+class OrderProblem(ClusterProblem):
+    """Genomes for strategy B (plan section 4: "với B: thứ tự trong bộ"): the same (order, angle choice)
+    encoding, evaluated by running greedy B on the whole fabric. Expensive, so each evaluation has
+    its own time cap; NFPs are shared through one cache."""
+
+    def __init__(self, problem, seed=0, eval_cap_s=20.0, layout_opts=None, scorer="bottom_left"):
+        self.problem = problem
+        self.options = {"layout_opts": layout_opts or {}}
+        base = Layout(problem, **self.options["layout_opts"])
+        self.shapes = base.shapes
+        self.nfp_cache = base.nfp_cache
+        self.rng = random.Random(seed)
+        self.candidates = [t.candidate_angles_deg or [0.0, 90.0, 180.0, 270.0] for t in problem.types]
+        self._memo = {}
+        self.evaluations = 0
+        self.eval_cap_s = eval_cap_s
+        self.scorer = scorer
+        self.deadline = float("inf")
+
+    def tiling(self, genome):  # not a tiling here: a filled layout
+        import time
+
+        from ..strategies.common import fillSets
+
+        layout = Layout(self.problem, shapes=self.shapes, nfp_cache=self.nfp_cache, **self.options["layout_opts"])
+        cap = min(time.perf_counter() + self.eval_cap_s, self.deadline)
+        fillSets(layout, 0, self.sequence(genome), cap, self.scorer, self.angles(genome))
+        return layout
+
+    def fitness(self, genome):
+        cached = self._memo.get(genome.key())
+        if cached is not None:
+            return cached
+        self.evaluations += 1
+        layout = self.tiling(genome)
+        sets = len({p.set_id for p in layout.placed})
+        result = (sets + 0.5 * (1.0 - layout.usedLength() / self.problem.L), layout)
+        self._memo[genome.key()] = result
+        return result

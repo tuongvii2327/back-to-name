@@ -1,6 +1,7 @@
 """Submission entry point: input JSON -> output JSON, always checker-valid.
 
     uv run python -m nesting_core.solve input.json -o output.json [--config configs/final_config.json] [--time 100]
+    uv run python -m nesting_core.solve input.json -o output.json --long     # chế độ chạy lâu (5-10 phút)
 
 The config file holds {"strategy": name, "options": {...}, "time_limit": seconds}. The result
 is checked by the local checker; an invalid result falls back to plain greedy B, and as a last
@@ -18,7 +19,9 @@ from .output import _formatNumbers
 from .preprocess import loadProblem
 from .strategies import getStrategy
 
-DEFAULT_CONFIG = Path(__file__).resolve().parents[1] / "configs" / "final_config.json"
+CONFIG_DIR = Path(__file__).resolve().parents[1] / "configs"
+DEFAULT_CONFIG = CONFIG_DIR / "final_config.json"
+LONG_CONFIG = CONFIG_DIR / "long_config.json"  # plan "chế độ chạy lâu" (5-10 min), for data generation
 FALLBACK = {"strategy": "greedy_b", "options": {}}
 
 
@@ -50,11 +53,13 @@ def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("input", type=Path)
     parser.add_argument("-o", "--output", type=Path, default=None)
-    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+    parser.add_argument("--config", type=Path, default=None)
+    parser.add_argument("--long", action="store_true", help="long mode: configs/long_config.json (about 10 min)")
     parser.add_argument("--time", type=float, default=None)
     args = parser.parse_args(argv)
     data = json.loads(args.input.read_text(encoding="utf-8"))
-    solution, report = solveJson(data, loadConfig(args.config), args.time)
+    config_path = args.config or (LONG_CONFIG if args.long else DEFAULT_CONFIG)
+    solution, report = solveJson(data, loadConfig(config_path), args.time)
     text = json.dumps(solution)
     if args.output:
         args.output.write_text(text, encoding="utf-8")

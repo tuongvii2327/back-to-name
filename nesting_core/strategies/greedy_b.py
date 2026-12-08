@@ -15,7 +15,7 @@ from ..engine import Layout
 from .common import fillSets, pieceOrder, timeLeft
 
 STRATEGY_NAME = "greedy_b"
-STRATEGY_VERSION = "003"  # bump when the results of this strategy change
+STRATEGY_VERSION = "004"  # bump when the results of this strategy change
 
 
 def _pairedFill(layout, sequence, deadline, scorer):
@@ -118,6 +118,27 @@ def gapFill(layout, deadline, scorer="bottom_left", order=None):
     return added
 
 
+def _optimized(problem, deadline, optimizer, opt_frac, eval_cap_s, seed, scorer, order, bitmap, multires, gap_fill):
+    """GA / SA / GA+SA over (piece order, angle per type) for B; best layout kept (plan section 4)."""
+    import time
+
+    from ..optimize import Genome, OrderProblem, runOptimizer
+
+    t0 = time.perf_counter()
+    op = OrderProblem(
+        problem, seed=seed, eval_cap_s=eval_cap_s, layout_opts={"bitmap": bitmap, "multires": multires}, scorer=scorer
+    )
+    op.deadline = deadline
+    start = Genome(tuple(order), tuple(-1 for _ in problem.types)) if order is not None else None
+    _, genome, _ = runOptimizer(optimizer, op, t0 + opt_frac * (deadline - t0), start)
+    # final run of the winner with all the remaining time (evaluations were capped)
+    layout = Layout(problem, shapes=op.shapes, nfp_cache=op.nfp_cache, bitmap=bitmap, multires=multires)
+    fillSets(layout, 0, op.sequence(genome), deadline, scorer, op.angles(genome))
+    if gap_fill and timeLeft(deadline) > 0:
+        gapFill(layout, deadline, scorer, list(genome.order))
+    return layout
+
+
 def solve(
     problem,
     deadline,
@@ -130,6 +151,10 @@ def solve(
     gap_fill=False,
     bitmap=False,
     multires=False,
+    optimizer="none",
+    opt_frac=0.7,
+    eval_cap_s=20.0,
+    seed=0,
 ):
     """Greedy B. restarts: re-run with other piece orders while time is left, keep the most sets.
     gap_fill: after that, try extra sets with dense angles."""
@@ -137,6 +162,8 @@ def solve(
 
     from .common import setCount
 
+    if optimizer and optimizer != "none":
+        return _optimized(problem, deadline, optimizer, opt_frac, eval_cap_s, seed, scorer, order, bitmap, multires, gap_fill)
     layout = Layout(problem, engine=engine, bitmap=bitmap, multires=multires)
     sequence = pieceOrder(problem, order)
     if pairs:
