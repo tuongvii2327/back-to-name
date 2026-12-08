@@ -27,7 +27,7 @@ from .common import setCount
 from .portfolio import _rawJson, layoutFromPoses
 
 STRATEGY_NAME = "strip"
-STRATEGY_VERSION = "001"  # bump when the results of this strategy change
+STRATEGY_VERSION = "002"  # bump when the results of this strategy change
 
 SEPARATION_MM = GAP + 5e-4  # sparrow's minimum distance between items: a little more than the 1 mm gap
 CIRCLE_SIDES = 64
@@ -83,6 +83,23 @@ def packSets(problem, n, seconds, seed=0, angles=None, workers=None, angle_step=
     return float(solution.width), poses
 
 
+def truncate(problem, poses):
+    """Keep only the pieces that lie inside the fabric and regroup them into whole sets: a set is just a count
+    of pieces per type, so any piece of type t can go to any set. Returns (poses of whole sets, sets)."""
+    layout = layoutFromPoses(problem, [(t, 0, th, c) for t, _, th, c in poses])
+    inside = [[] for _ in problem.types]
+    for pose, placed in zip(poses, layout.placed, strict=True):
+        minx, miny, maxx, maxy = placed.true_poly.bounds
+        if maxx <= problem.L + 1e-7 and maxy <= problem.W + 1e-7 and minx >= -1e-7 and miny >= -1e-7:
+            inside[pose[0]].append(pose)
+    sets = min(len(inside[t]) // q.quantity for t, q in enumerate(problem.types))
+    out = []
+    for t, q in enumerate(problem.types):
+        for k, (_, _, th, c) in enumerate(inside[t][: sets * q.quantity]):
+            out.append((t, k // q.quantity, th, c))
+    return out, sets
+
+
 def _valid(problem, layout, raw):
     report = check(raw, {"placements": _formatNumbers(layout.toPlacements())})
     return report["valid"], report["n"]
@@ -109,15 +126,18 @@ def solve(problem, deadline, b_frac=0.05, start_ratio=0.8, tries=4, angles=None,
         length, poses = packSets(problem, n, seconds, seed + k, angles, angle_step=angle_step, transpose=transpose)
         limit = problem.W if transpose else problem.L
         print(f"strip: n={n} length={length:.1f} (limit {limit}) in {seconds:.0f} s", flush=True)
-        if length <= limit:
-            layout = layoutFromPoses(problem, poses)
+        kept, sets = truncate(problem, poses)  # also a failed attempt gives whole sets
+        if sets > best_n:
+            layout = layoutFromPoses(problem, kept)
             ok, got = _valid(problem, layout, raw)
             if ok and got > best_n:
                 best, best_n = layout, got
+        if length <= limit:
             n = max(best_n + 1, math.floor(n * limit / length))
         else:
             failed = n
             n = min(n - 1, math.floor(n * limit / length))
+            n = max(n, best_n + 1)
     best = best if best is not None else Layout(problem)
     best.stats.update(strip_start_n=start_n, strip_n=best_n)
     return best
