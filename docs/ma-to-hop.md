@@ -2732,7 +2732,7 @@ Mã trùng cho kết quả giống hệt mã ở cột *Trùng với*; không c�
 | 2687 | `BhmprQlsT` | BLF | – | – | – | – | GA→SA | Lệch hàng + Song song |  |
 | 2688 | `BhmprQysT` | BLF | – | – | – | – | GA→SA | Lai A+B + Song song |  |
 
-## Bảng chính: 154 mã (chạy trên `configs/eval500.txt`)
+## Bảng chính: 154 mã (chạy trên `configs/eval370.txt`)
 
 NFP; bitmap, đa phân giải tắt; ôm sát × ghép cặp × 4 tối ưu × 10 tập chiến lược (B, A, lai, song song;
 4 đơn + 6 cặp). 160 tổ hợp, bỏ 6 trùng do logic (B đơn có tối ưu không dùng ghép cặp). Danh sách:

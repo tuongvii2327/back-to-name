@@ -115,7 +115,7 @@ def writeDoc(codes, same):
     main = mainCodes()
     lines += [
         "",
-        f"## Bảng chính: {len(main)} mã (chạy trên `configs/eval500.txt`)",
+        f"## Bảng chính: {len(main)} mã (chạy trên `configs/eval370.txt`)",
         "",
         "NFP; bitmap, đa phân giải tắt; ôm sát × ghép cặp × 4 tối ưu × 10 tập chiến lược (B, A, lai, song song;",
         "4 đơn + 6 cặp). 160 tổ hợp, bỏ 6 trùng do logic (B đơn có tối ưu không dùng ghép cặp). Danh sách:",
