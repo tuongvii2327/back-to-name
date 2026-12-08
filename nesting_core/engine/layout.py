@@ -61,6 +61,7 @@ class Layout:
         self.nfp_cache = nfp_cache if nfp_cache is not None else NfpCache()
         self.placed = []
         self.x_floor = 0.0  # new pieces must lie right of this x (mm); lets strategies fill only a tail strip
+        self.y_floor = 0.0  # ... and above this y (mm); lets strategies fill only a top strip
         self.forbidden = ForbiddenCache()
         self._hull_bounds = np.empty((0, 4))
         self._true_bounds = np.empty((0, 4))

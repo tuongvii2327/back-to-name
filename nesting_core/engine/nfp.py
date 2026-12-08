@@ -61,6 +61,7 @@ def ifpRect(layout, shape):
     x1 = int(np.floor((layout.L - maxx - BOUNDS_SAFETY) * SCALE))
     y1 = int(np.floor((layout.W - maxy - BOUNDS_SAFETY) * SCALE))
     x0 = max(x0, int(np.ceil((layout.x_floor - minx) * SCALE)))
+    y0 = max(y0, int(np.ceil((layout.y_floor - miny) * SCALE)))
     if x0 > x1 or y0 > y1:
         return None
     return x0, y0, x1, y1
@@ -84,9 +85,11 @@ class ForbiddenCache:
         if done == len(layout.placed):
             return union
         clips = []
-        skip_before = layout.x_floor - X_FLOOR_MARGIN
+        skip_x = layout.x_floor - X_FLOOR_MARGIN
+        skip_y = layout.y_floor - X_FLOOR_MARGIN
         for placed in layout.placed[done:]:
-            if placed.hull.bounds[2] < skip_before:
+            hb = placed.hull.bounds
+            if hb[2] < skip_x or hb[3] < skip_y:
                 continue  # cannot reach a piece that must lie right of x_floor
             paths, _ = layout.nfp_cache.get(layout.shapes.get(placed.type_index, placed.theta_deg), shape)
             offset = np.array(placed.center_int, dtype=np.int64)

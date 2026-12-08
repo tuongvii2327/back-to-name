@@ -1,14 +1,17 @@
 """Strategy A: tile one compact cluster over the fabric (brief 04, sections 4-6).
 
 1. Build a cluster: one whole set placed by the NFP engine with a "smallest bounding box" scorer.
-2. Lattice: a = (0, dy) stacks clusters in a column; b = (dx, f*dy) moves to the next column.
-   dy and dx are the smallest shifts where the cluster's collision hulls do not overlap
-   (scan + bisection with shapely), so every copy keeps the 1 mm gap.
+2. Lattice from the NFP of the cluster with itself (union of member NFPs): dx = smallest step
+   along a row, dy = smallest step to the next row (shifted by f*dx), read off the NFP boundary,
+   so every copy keeps the 1 mm gap.
 3. Copies whose true bounding box lies inside the fabric are added as whole sets.
 
 Ideas (options):
     rot180   pair the cluster with a copy turned 180 deg and tile the pair (idea "xoay 180 xen kẽ")
-    stagger  try column shifts f in (0, 1/4, 1/2, 3/4) of dy (idea "lệch hàng")
+    stagger  next row shifted by f*dx, f in (0, 1/4, 1/2, 3/4); keep the f with the smallest dy (idea "lệch hàng")
+    pairs    build the cluster from pre-paired pieces (idea "tiền ghép cặp")
+    hug      build the cluster with box area minus a contact bonus (idea "ôm sát")
+    bitmap, multires  engine ideas used while building the cluster
     turn90   also try the cluster turned by 90 deg
     optimizer  "none" (default), "sa" or "ga": search piece order / angles of the cluster
                for opt_frac of the time (brief 05)
@@ -20,19 +23,26 @@ import time
 from dataclasses import dataclass
 
 import numpy as np
+import pyclipper
 import shapely
 from shapely import affinity
+from shapely.geometry import LineString, Point, Polygon
 
 from ..engine import Layout
+from ..engine.scoring import HugScorer
+from ..engine.shapes import SCALE
 from .common import pieceOrder
 
-STRATEGY_NAME = "tiling_a"
-STRATEGY_VERSION = "002"  # bump when the results of this strategy change
+_HUG = HugScorer(dead_weight=0.0)
 
-SCAN_STEP = 4.0  # mm, coarse step when searching the smallest free shift
-BISECT_TOL = 0.02  # mm, final precision of a shift (always on the free side)
+STRATEGY_NAME = "tiling_a"
+STRATEGY_VERSION = "003"  # bump when the results of this strategy change
+
+SHIFT_MARGIN = 1e-3  # mm added to every shift read off the NFP boundary (touching hulls are allowed)
 EDGE_MARGIN = 1e-4  # mm kept from the fabric edges when placing copies
 STAGGER_FRACS = (0.0, 0.25, 0.5, 0.75)
+CLUSTER_HUG_WEIGHT = 0.05  # contact bonus, in units of the cluster box size
+CLUSTER_HUG_TOP_K = 6
 PAIR_OFFSET_STEPS = 12  # vertical offsets tried when pairing a cluster with its 180 deg copy
 
 
@@ -74,15 +84,58 @@ def bboxScorer(layout, shape, pts):
     return (x1 - x0) * (y1 - y0) + 1e-6 * (pts[:, 0] + pts[:, 1])
 
 
-def buildCluster(problem, sequence, angles=None, shapes=None, nfp_cache=None):
-    """One set packed into a small bounding box; None if it does not fit the fabric."""
-    layout = Layout(problem, engine="nfp", shapes=shapes, nfp_cache=nfp_cache)
-    for t in sequence:
-        piece_angles = angles.get(t) if angles else None
-        if layout.place(t, 0, angles=piece_angles, scorer=bboxScorer) is None:
+def hugBboxScorer(layout, shape, pts):
+    """Idea "ôm sát" for clusters: bounding-box area minus a bonus for outline in contact."""
+    scores = bboxScorer(layout, shape, pts)
+    if len(pts) == 0 or not layout.placed:
+        return scores
+    best = np.argsort(scores, kind="stable")[:CLUSTER_HUG_TOP_K]
+    scale = max(float(np.sqrt(max(scores[best].min(), 1.0))), 1.0)  # mm, size of the current box
+    for k in best:
+        scores[k] -= CLUSTER_HUG_WEIGHT * scale * _HUG.contact(layout, shape, pts[k])
+    return scores
+
+
+def _placePair(layout, pair, set_id, scorer, angles=None):
+    """Idea "tiền ghép cặp": place a, then b at its paired pose when free (else normally)."""
+    from ..pairing import expandPose
+
+    placed_a = layout.place(pair.type_a, set_id, angles=angles.get(pair.type_a) if angles else None, scorer=scorer)
+    if placed_a is None:
+        return False
+    (_, _, _), (tb, theta_b, center_b) = expandPose(pair, placed_a.theta_deg, placed_a.center)
+    shape_b = layout.shapes.get(tb, theta_b)
+    if layout.isFree(shape_b, center_b) and not layout.hullHits(shape_b, center_b):
+        layout.add(tb, set_id, theta_b, center_b)
+        return True
+    return layout.place(tb, set_id, angles=angles.get(tb) if angles else None, scorer=scorer) is not None
+
+
+def buildCluster(problem, sequence, angles=None, shapes=None, nfp_cache=None, pairs=False, hug=False, layout_opts=None):
+    """One set packed into a small bounding box: (Cluster, shapes, nfp_cache), or None if it does not fit."""
+    layout = Layout(problem, engine="nfp", shapes=shapes, nfp_cache=nfp_cache, **(layout_opts or {}))
+    scorer = hugBboxScorer if hug else bboxScorer
+    plan = [("single", t) for t in sequence]
+    if pairs:
+        from ..pairing import findPairs, planPairs
+
+        chosen, _ = planPairs(problem, findPairs(problem, shapes=layout.shapes, nfp_cache=layout.nfp_cache))
+        rest = list(sequence)
+        plan = []
+        for pair in chosen:
+            rest.remove(pair.type_a)
+            rest.remove(pair.type_b)
+            plan.append(("pair", pair))
+        plan += [("single", t) for t in rest]
+        plan.sort(key=lambda it: -problem.types[it[1].type_a if it[0] == "pair" else it[1]].area)
+    for kind, item in plan:
+        if kind == "pair":
+            if not _placePair(layout, item, 0, scorer, angles):
+                return None
+        elif layout.place(item, 0, angles=angles.get(item) if angles else None, scorer=scorer) is None:
             return None
     poses = [(p.type_index, p.theta_deg, p.center) for p in layout.placed]
-    return _clusterFrom(layout.shapes, poses, 1), layout.shapes
+    return _clusterFrom(layout.shapes, poses, 1), layout.shapes, layout.nfp_cache
 
 
 def turnCluster(shapes, cluster, degrees):
@@ -92,40 +145,83 @@ def turnCluster(shapes, cluster, degrees):
     return _clusterFrom(shapes, poses, cluster.sets)
 
 
-def _hits(a, b, dx, dy):
-    return bool(shapely.intersects(a.hull, affinity.translate(b.hull, dx, dy)))
+def clusterNfp(shapes, nfp_cache, a, b):
+    """Translations t where cluster b (moved by t) overlaps cluster a: union of member NFPs (brief 04, section 4)."""
+    paths = []
+    for ta, tha, (xa, ya) in a.poses:
+        sa = shapes.get(ta, tha)
+        for tb, thb, (xb, yb) in b.poses:
+            sb = shapes.get(tb, thb)
+            member_paths, _ = nfp_cache.get(sa, sb)
+            off = np.array([round((xa - xb) * SCALE), round((ya - yb) * SCALE)], dtype=np.int64)
+            paths.extend((pp + off).tolist() for pp in member_paths)
+    pc = pyclipper.Pyclipper()
+    pc.AddPaths(paths, pyclipper.PT_SUBJECT, True)
+    tree = pc.Execute2(pyclipper.CT_UNION, pyclipper.PFT_NONZERO, pyclipper.PFT_NONZERO)
+    polys = []
+
+    def walk(node):
+        for child in node.Childs:  # outer rings; their children are holes
+            shell = np.asarray(child.Contour, dtype=float) / SCALE
+            holes = [np.asarray(h.Contour, dtype=float) / SCALE for h in child.Childs]
+            polys.append(Polygon(shell, holes))
+            for h in child.Childs:
+                walk(h)
+
+    walk(tree)
+    geom = shapely.union_all(polys)
+    shapely.prepare(geom)
+    return geom
 
 
-def smallestShift(collides, upper):
-    """Smallest s in [0, upper] with collides(s) False, searched down from upper (free) in steps."""
-    s = upper
-    while s - SCAN_STEP > 0 and not collides(s - SCAN_STEP):
-        s -= SCAN_STEP
-    lo = max(s - SCAN_STEP, 0.0)  # colliding (or 0)
-    if lo == 0.0 and not collides(0.0):
-        return 0.0
-    hi = s  # free
-    while hi - lo > BISECT_TOL:
-        mid = (lo + hi) / 2
-        if collides(mid):
-            lo = mid
-        else:
-            hi = mid
-    return hi
+def freeIntervals(forbid, origin, direction, length):
+    """Sorted (s0, s1) along origin + s*direction, s in [0, length], lying outside the forbidden region."""
+    ox, oy = origin
+    dx, dy = direction
+    line = LineString([(ox, oy), (ox + dx * length, oy + dy * length)])
+    free = line.difference(forbid)
+    out = []
+    for seg in getattr(free, "geoms", [free]):
+        if seg.is_empty or seg.length <= 0:
+            continue
+        cs = np.asarray(seg.coords)
+        proj = (cs[:, 0] - ox) * dx + (cs[:, 1] - oy) * dy
+        out.append((float(proj.min()) + SHIFT_MARGIN, float(proj.max())))
+    return sorted(i for i in out if i[1] >= i[0])
 
 
-def pairWith180(shapes, cluster):
-    """Cluster + its 180 deg copy placed right of it, at the vertical offset giving the smallest box."""
+def _intersect(a, b):
+    out = []
+    for a0, a1 in a:
+        for b0, b1 in b:
+            lo, hi = max(a0, b0), min(a1, b1)
+            if lo <= hi:
+                out.append((lo, hi))
+    return sorted(out)
+
+
+def _isFree(forbid, x, y):
+    return not forbid.contains(Point(x, y))
+
+
+def pairWith180(shapes, nfp_cache, cluster):
+    """Cluster + its 180 deg copy placed right of it (NFP), at the vertical offset giving the smallest box."""
     turned = turnCluster(shapes, cluster, 180.0)
+    forbid = clusterNfp(shapes, nfp_cache, cluster, turned)
     best = None
     h = cluster.height
     for k in range(-PAIR_OFFSET_STEPS // 2, PAIR_OFFSET_STEPS // 2 + 1):
         oy = k * h / PAIR_OFFSET_STEPS
-        dx = smallestShift(lambda s, oy=oy: _hits(cluster, turned, s, oy), cluster.width + 2.0)
+        free = [iv for iv in freeIntervals(forbid, (0.0, oy), (1.0, 0.0), 2 * cluster.width + 10) if iv[1] > 0]
+        if not free:
+            continue
+        dx = max(free[0][0], 0.0)
         width = max(cluster.width, dx + turned.width)
         height = max(h, oy + turned.height) - min(0.0, oy)
-        if height > 0 and (best is None or width * height < best[0]):
+        if best is None or width * height < best[0]:
             best = (width * height, dx, oy)
+    if best is None:
+        return None
     _, dx, oy = best
     poses = cluster.poses + [(t, theta, (x + dx, y + oy)) for t, theta, (x, y) in turned.poses]
     return _clusterFrom(shapes, poses, cluster.sets * 2)
@@ -134,71 +230,110 @@ def pairWith180(shapes, cluster):
 @dataclass
 class Tiling:
     cluster: Cluster
-    dx: float
-    dy: float
-    shift: float  # vertical shift between neighbouring columns
+    dx: float  # step inside a row
+    dy: float  # step between rows
+    shift: float  # horizontal offset of each next row (idea "lệch hàng")
     origins: list  # (x, y) of each copy
     sets: int
     used_length: float
 
 
-def latticeFor(cluster, L, W, frac):
-    """Lattice with column step (dx, frac*dy); None if one cluster does not fit."""
+def _rowStep(forbid, width):
+    """Smallest dx > 0 with every multiple k*dx (k = 1..K) outside the cluster NFP."""
+    reach = 4 * width + 10
+    for s0, s1 in freeIntervals(forbid, (0.0, 0.0), (1.0, 0.0), reach):
+        s = max(s0, 1e-3)
+        if s > s1:
+            continue
+        kmax = int(width // s) + 2
+        if all(_isFree(forbid, k * s, 0.0) for k in range(2, kmax + 1)):
+            return s
+    return width + 2.0
+
+
+def _rowGap(forbid, dx, shift, height, width):
+    """Smallest dy > 0 so the next row (moved by shift) and the rows after it stay clear of this row."""
+    span = int(width // dx) + 2
+    free = None
+    for k in range(-span, span + 1):
+        iv = freeIntervals(forbid, (shift + k * dx, 0.0), (0.0, 1.0), 2 * height + 10)
+        free = iv if free is None else _intersect(free, iv)
+        if not free:
+            return height + 2.0
+    for s0, s1 in free:
+        s = max(s0, 1e-3)
+        if s > s1:
+            continue
+        # two rows up must also be clear
+        if all(_isFree(forbid, 2 * shift + k * dx, 2 * s) for k in range(-span, span + 1)):
+            return s
+    return height + 2.0
+
+
+def latticeFor(shapes, nfp_cache, cluster, L, W, fracs):
+    """Rows of clusters (step dx); each next row shifted by f*dx, f in fracs, keeping the f with the smallest dy
+    (plan, idea "lệch hàng"). None if one cluster does not fit."""
     if cluster.width > L - 2 * EDGE_MARGIN or cluster.height > W - 2 * EDGE_MARGIN:
         return None
-    dy = smallestShift(lambda s: _hits(cluster, cluster, 0.0, s), cluster.height + 2.0)
-    shift = frac * dy
-
-    def columnHits(s):
-        for k in range(-2, 3):
-            if _hits(cluster, cluster, s, shift + k * dy):
-                return True
-        return False
-
-    dx = smallestShift(columnHits, cluster.width + 2.0)
+    forbid = clusterNfp(shapes, nfp_cache, cluster, cluster)
+    dx = _rowStep(forbid, cluster.width)
+    best = None
+    for f in fracs:
+        dy = _rowGap(forbid, dx, f * dx, cluster.height, cluster.width)
+        if best is None or dy < best[0] - 1e-9:
+            best = (dy, f * dx)
+    dy, shift = best
     origins = []
-    i = 0
-    while EDGE_MARGIN + i * dx + cluster.width <= L - EDGE_MARGIN:
-        y = (i * shift) % dy if dy > 0 else 0.0
-        # the column may also start one step lower if that copy is still inside the fabric
-        while y - dy >= 0:
-            y -= dy
-        while EDGE_MARGIN + y + cluster.height <= W - EDGE_MARGIN:
-            origins.append((EDGE_MARGIN + i * dx, EDGE_MARGIN + y))
-            y += dy
-        i += 1
+    j = 0
+    while EDGE_MARGIN + j * dy + cluster.height <= W - EDGE_MARGIN:
+        x = (j * shift) % dx if dx > 0 else 0.0
+        while EDGE_MARGIN + x + cluster.width <= L - EDGE_MARGIN:
+            origins.append((EDGE_MARGIN + x, EDGE_MARGIN + j * dy))
+            x += dx
+        j += 1
     if not origins:
         return None
     used = max(x for x, _ in origins) + cluster.width
     return Tiling(cluster, dx, dy, shift, origins, len(origins) * cluster.sets, used)
 
 
-def bestTiling(problem, sequence, angles=None, rot180=True, stagger=True, turn90=True, shapes=None, nfp_cache=None):
+def bestTiling(
+    problem,
+    sequence,
+    angles=None,
+    rot180=True,
+    stagger=True,
+    turn90=True,
+    shapes=None,
+    nfp_cache=None,
+    pairs=False,
+    hug=False,
+    layout_opts=None,
+):
     """Best Tiling over the enabled variants, or None."""
-    built = buildCluster(problem, sequence, angles, shapes, nfp_cache)
+    built = buildCluster(problem, sequence, angles, shapes, nfp_cache, pairs, hug, layout_opts)
     if built is None:
         return None
-    base, shapes = built
+    base, shapes, nfp_cache = built
     clusters = [base]
     if turn90:
         clusters.append(turnCluster(shapes, base, 90.0))
     if rot180:
-        clusters += [pairWith180(shapes, c) for c in list(clusters)]
+        clusters += [c for c in (pairWith180(shapes, nfp_cache, c) for c in list(clusters)) if c is not None]
     fracs = STAGGER_FRACS if stagger else (0.0,)
     best = None
     for cluster in clusters:
-        for frac in fracs:
-            tiling = latticeFor(cluster, problem.L, problem.W, frac)
-            if tiling is None:
-                continue
-            if best is None or (tiling.sets, -tiling.used_length) > (best.sets, -best.used_length):
-                best = tiling
+        tiling = latticeFor(shapes, nfp_cache, cluster, problem.L, problem.W, fracs)
+        if tiling is None:
+            continue
+        if best is None or (tiling.sets, -tiling.used_length) > (best.sets, -best.used_length):
+            best = tiling
     return best
 
 
-def layoutFromTiling(problem, tiling, shapes=None, nfp_cache=None, engine="nfp"):
+def layoutFromTiling(problem, tiling, shapes=None, nfp_cache=None, engine="nfp", layout_opts=None):
     """Layout with every copy of the tiling added as whole sets (exact check per piece)."""
-    layout = Layout(problem, engine=engine, shapes=shapes, nfp_cache=nfp_cache)
+    layout = Layout(problem, engine=engine, shapes=shapes, nfp_cache=nfp_cache, **(layout_opts or {}))
     per = len(tiling.cluster.poses) // tiling.cluster.sets
     set_id = 0
     for ox, oy in tiling.origins:
@@ -218,34 +353,51 @@ def layoutFromTiling(problem, tiling, shapes=None, nfp_cache=None, engine="nfp")
     return layout
 
 
-def planTiling(problem, deadline, rot180=True, stagger=True, turn90=True, order=None, angles=None, optimizer="none", seed=0):
-    """Best tiling: from the default order, or improved by an optimizer ("sa"/"ga") until the deadline.
+def tilingOptions(rot180=True, stagger=True, turn90=True, pairs=False, hug=False, bitmap=False, multires=False):
+    """Options shared by bestTiling / ClusterProblem."""
+    layout_opts = {"bitmap": bitmap, "multires": multires}
+    return {"rot180": rot180, "stagger": stagger, "turn90": turn90, "pairs": pairs, "hug": hug, "layout_opts": layout_opts}
+
+
+def planTiling(problem, deadline, tiling_opts=None, order=None, angles=None, optimizer="none", seed=0):
+    """Best tiling: from the default order, or improved by an optimizer until the deadline.
 
     Returns (tiling or None, shapes, nfp_cache).
     """
+    tiling_opts = tiling_opts or tilingOptions()
     if optimizer and optimizer != "none":
-        from ..optimize import OPTIMIZERS, ClusterProblem, Genome
+        from ..optimize import ClusterProblem, Genome, runOptimizer
 
-        cp = ClusterProblem(problem, rot180=rot180, stagger=stagger, turn90=turn90, seed=seed)
+        cp = ClusterProblem(problem, seed=seed, **tiling_opts)
         start = None
         if order is not None:  # idea "khởi tạo bằng AI": start from a given (e.g. model) order
             start = Genome(tuple(order), tuple(-1 for _ in problem.types))
-        if optimizer == "ga":
-            _, _, tiling = OPTIMIZERS["ga"](cp, deadline, seeds=[start] if start else None)
-        else:
-            _, _, tiling = OPTIMIZERS[optimizer](cp, deadline, start=start)
+        _, _, tiling = runOptimizer(optimizer, cp, deadline, start)
         return tiling, cp.shapes, cp.nfp_cache
-    base = Layout(problem)
-    tiling = bestTiling(problem, pieceOrder(problem, order), angles, rot180, stagger, turn90, base.shapes, base.nfp_cache)
+    base = Layout(problem, **tiling_opts["layout_opts"])
+    tiling = bestTiling(problem, pieceOrder(problem, order), angles, shapes=base.shapes, nfp_cache=base.nfp_cache, **tiling_opts)
     return tiling, base.shapes, base.nfp_cache
 
 
 def solve(
-    problem, deadline, rot180=True, stagger=True, turn90=True, order=None, angles=None, optimizer="none", opt_frac=0.85, seed=0
+    problem,
+    deadline,
+    rot180=True,
+    stagger=True,
+    turn90=True,
+    pairs=False,
+    hug=False,
+    bitmap=False,
+    multires=False,
+    order=None,
+    angles=None,
+    optimizer="none",
+    opt_frac=0.85,
+    seed=0,
 ):
     t0 = time.perf_counter()
-    opt_deadline = t0 + opt_frac * (deadline - t0)
-    tiling, shapes, nfp_cache = planTiling(problem, opt_deadline, rot180, stagger, turn90, order, angles, optimizer, seed)
+    opts = tilingOptions(rot180, stagger, turn90, pairs, hug, bitmap, multires)
+    tiling, shapes, nfp_cache = planTiling(problem, t0 + opt_frac * (deadline - t0), opts, order, angles, optimizer, seed)
     if tiling is None:
         return Layout(problem, shapes=shapes, nfp_cache=nfp_cache)
-    return layoutFromTiling(problem, tiling, shapes, nfp_cache)
+    return layoutFromTiling(problem, tiling, shapes, nfp_cache, layout_opts=opts["layout_opts"])
