@@ -15,7 +15,7 @@ from ..engine import Layout
 from .common import fillSets, pieceOrder, timeLeft
 
 STRATEGY_NAME = "greedy_b"
-STRATEGY_VERSION = "002"  # bump when the results of this strategy change
+STRATEGY_VERSION = "003"  # bump when the results of this strategy change
 
 
 def _pairedFill(layout, sequence, deadline, scorer):
@@ -119,7 +119,17 @@ def gapFill(layout, deadline, scorer="bottom_left", order=None):
 
 
 def solve(
-    problem, deadline, engine="nfp", scorer="bottom_left", pairs=False, order=None, angles=None, restarts=False, gap_fill=False
+    problem,
+    deadline,
+    engine="nfp",
+    scorer="bottom_left",
+    pairs=False,
+    order=None,
+    angles=None,
+    restarts=False,
+    gap_fill=False,
+    bitmap=False,
+    multires=False,
 ):
     """Greedy B. restarts: re-run with other piece orders while time is left, keep the most sets.
     gap_fill: after that, try extra sets with dense angles."""
@@ -127,7 +137,7 @@ def solve(
 
     from .common import setCount
 
-    layout = Layout(problem, engine=engine)
+    layout = Layout(problem, engine=engine, bitmap=bitmap, multires=multires)
     sequence = pieceOrder(problem, order)
     if pairs:
         from ..engine import SCORERS
@@ -144,7 +154,9 @@ def solve(
             need = t_first if t_first is not None else 0.0
             if timeLeft(deadline) <= need * 0.8:
                 break
-            trial = Layout(problem, engine=engine, shapes=layout.shapes, nfp_cache=layout.nfp_cache)
+            trial = Layout(
+                problem, engine=engine, shapes=layout.shapes, nfp_cache=layout.nfp_cache, bitmap=bitmap, multires=multires
+            )
             fillSets(trial, 0, pieceOrder(problem, _orderBy(problem, key)), deadline, scorer, angles)
             t_first = time.perf_counter() - t0
             if setCount(trial) > setCount(best):

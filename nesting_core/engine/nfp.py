@@ -130,6 +130,9 @@ def _bestInRect(layout, shape, rect, scorer):
     scores = scorer(layout, shape, pts)
     for k in np.argsort(scores, kind="stable")[:MAX_VERIFY]:
         center = (float(pts[k, 0]), float(pts[k, 1]))
+        if layout.surelyHits(shape, center):
+            layout.stats["rejected"] += 1
+            continue
         if layout.isFree(shape, center):
             return float(scores[k]), center
         layout.stats["rejected"] += 1

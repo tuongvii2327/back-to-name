@@ -5,7 +5,10 @@ HugScorer (idea "hàm chấm ôm sát", brief 03 section 5): prefer positions wh
 new piece's outline lies along other pieces or the fabric edges, so fewer thin
 unusable gaps are left behind:
 
-    score = x - hug_weight * contact_mm
+    score = x - hug_weight * contact_mm + dead_weight * dead_mm2
+
+dead_mm2 ("khoảng trống chết") = area of the free pockets next to the new piece that are too
+narrow for the smallest piece of the set (pocket shrunk by half its width disappears).
 
 contact_mm = length of the hull outline that lies within `touch_mm` of another hull
 or of a fabric edge, estimated by sampling the outline every `sample_mm`.
@@ -24,12 +27,13 @@ def bottomLeft(layout, shape, pts):
 
 
 class HugScorer:
-    def __init__(self, hug_weight=0.5, touch_mm=0.3, sample_mm=4.0, x_slack_mm=60.0, top_k=6):
+    def __init__(self, hug_weight=0.5, touch_mm=0.3, sample_mm=4.0, x_slack_mm=60.0, top_k=6, dead_weight=0.01):
         self.hug_weight = hug_weight
         self.touch_mm = touch_mm
         self.sample_mm = sample_mm
         self.x_slack_mm = x_slack_mm
         self.top_k = top_k
+        self.dead_weight = dead_weight
 
     def __call__(self, layout, shape, pts):
         scores = bottomLeft(layout, shape, pts)
@@ -39,7 +43,33 @@ class HugScorer:
         near = near[np.argsort(scores[near], kind="stable")[: self.top_k]]
         for k in near:
             scores[k] -= self.hug_weight * self.contact(layout, shape, pts[k])
+            if self.dead_weight:
+                scores[k] += self.dead_weight * self.deadArea(layout, shape, pts[k])
         return scores
+
+    def deadArea(self, layout, shape, center):
+        """Area (mm^2) of free pockets around the piece that cannot hold the smallest piece."""
+        width = min(t.features.get("mrr_h", 2 * (t.radius or 1)) for t in layout.problem.types)
+        hull = affinity.translate(shape.hull, float(center[0]), float(center[1]))
+        minx, miny, maxx, maxy = hull.bounds
+        x0, y0 = max(minx - width, 0.0), max(miny - width, 0.0)
+        x1, y1 = min(maxx + width, layout.L), min(maxy + width, layout.W)
+        window = shapely.box(x0, y0, x1, y1)
+        parts = [hull]
+        if layout.placed:
+            b = layout._hull_bounds
+            mask = (b[:, 0] <= x1) & (b[:, 2] >= x0) & (b[:, 1] <= y1) & (b[:, 3] >= y0)
+            parts += [layout.placed[i].hull for i in np.flatnonzero(mask)]
+        free = window.difference(shapely.union_all(parts))
+        if free.is_empty:
+            return 0.0
+        dead = 0.0
+        for poly in getattr(free, "geoms", [free]):
+            if poly.area > 0 and poly.buffer(-width / 2).is_empty:
+                # only pockets closed in by pieces count, not strips open to the unused fabric
+                if poly.bounds[2] < x1 - 1e-6:
+                    dead += poly.area
+        return dead
 
     def contact(self, layout, shape, center):
         """Outline length (mm) of the hull at center that touches other hulls or fabric edges."""
