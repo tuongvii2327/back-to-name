@@ -29,12 +29,16 @@ on:
       workers:
         description: Files run at once per job (0 = number of cores; use 1 for portfolio)
         default: "0"
+      warm_runs:
+        description: "Run ids (space separated) whose saved solutions go to ./warm (option warm_dir=warm)"
+        default: ""
       sparrow:
         description: "Build the sparrow CLI (strategy chain needs it): git commit of JeroenGar/sparrow, empty = no"
         default: ""
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   plan:
@@ -75,6 +79,15 @@ jobs:
           git -C /tmp/sparrow checkout "$SPARROW_REF"
           cargo build --release --manifest-path /tmp/sparrow/Cargo.toml -p sparrow-cli --bin sparrow
           echo "SPARROW_BIN=/tmp/sparrow/target/release/sparrow" >> "$GITHUB_ENV"
+      - name: Get saved solutions of earlier runs
+        if: inputs.warm_runs != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WARM_RUNS: ${{ inputs.warm_runs }}
+        run: |
+          mkdir -p warm
+          for id in $WARM_RUNS; do gh run download "$id" -R "$GITHUB_REPOSITORY" -p 'part-*' -D "warm/$id" || true; done
+          find warm -name '*.json' | wc -l
       - name: Run shard ${{ matrix.shard }}
         env:
           STRATEGY: ${{ inputs.strategy }}
@@ -84,6 +97,7 @@ jobs:
           TIME_LIMIT: ${{ inputs.time_limit }}
           SHARD: ${{ matrix.shard }}/${{ inputs.shards }}
           PART: parts/part_${{ matrix.shard }}.csv
+          BENCH_SAVE_DIR: parts/solutions
           WORKERS: ${{ inputs.workers }}
         run: |
           if [ "$WORKERS" = "0" ]; then WORKERS="$(nproc)"; fi

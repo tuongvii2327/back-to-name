@@ -87,11 +87,25 @@ def parseOptions(items):
 def runOne(path, strategy_name, time_limit, options):
     strategy = getStrategy(strategy_name)
     problem = loadProblem(path)
+    os.environ["BENCH_FILE"] = Path(path).name  # lets a strategy find saved layouts of this file (warm starts)
     t0 = time.perf_counter()
     layout = strategy.solve(problem, t0 + time_limit, **options)
     elapsed = time.perf_counter() - t0
     solution = {"placements": _formatNumbers(layout.toPlacements())}
     report = check(json.loads(Path(path).read_text(encoding="utf-8")), solution)
+    save_dir = os.environ.get("BENCH_SAVE_DIR")  # keep every valid solution (training labels, warm starts)
+    if save_dir and report["valid"]:
+        Path(save_dir).mkdir(parents=True, exist_ok=True)
+        poses = [[p.type_index, p.set_id, p.theta_deg, list(p.center)] for p in layout.placed]
+        out = {
+            "file": Path(path).name,
+            "n": report["n"],
+            "strategy": strategy_name,
+            "options": options,
+            "poses": poses,
+            **solution,
+        }
+        (Path(save_dir) / f"{Path(path).stem}_n{report['n']}.json").write_text(json.dumps(out), encoding="utf-8")
     calls = max(layout.stats.get("place_calls", 0), 1)
     return {
         "file": Path(path).name,

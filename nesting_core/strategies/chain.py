@@ -19,6 +19,7 @@ Options:
     first_frac   share of the time for the cold start
     step_s       seconds of each warm step
     start_ratio  cold start n = start_ratio * n_max
+    warm_dir     folder of saved solutions (bench BENCH_SAVE_DIR): start from the best one of this file
     kick_frac    ruin & recreate when stuck: window width as a share of L (0 = off)
     seed         sparrow seed
 """
@@ -170,7 +171,20 @@ def _poses(units, placed):
     return poses
 
 
-def solve(problem, deadline, angle_step=90, first_frac=0.4, step_s=300, start_ratio=0.8, kick_frac=0.0, seed=0):
+def _savedLayout(warm_dir):
+    """Best saved solution of the current bench file (bench writes <stem>_n<n>.json with poses), or None."""
+    name = os.environ.get("BENCH_FILE")
+    if not warm_dir or not name:
+        return None
+    best = None
+    for path in Path(warm_dir).rglob(f"{Path(name).stem}_n*.json"):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if "poses" in data and (best is None or data["n"] > best["n"]):
+            best = data
+    return best
+
+
+def solve(problem, deadline, angle_step=90, first_frac=0.4, step_s=300, start_ratio=0.8, kick_frac=0.0, warm_dir=None, seed=0):
     from . import getStrategy
 
     binary = os.environ.get("SPARROW_BIN")
@@ -185,6 +199,20 @@ def solve(problem, deadline, angle_step=90, first_frac=0.4, step_s=300, start_ra
     start_n = best_n
     n = max(best_n + 1, math.floor(start_ratio * problem.n_max))
     placed, k = None, 0
+    saved = _savedLayout(warm_dir)
+    if saved is not None and saved["n"] > best_n:  # start from the best layout found by earlier runs
+        layout = layoutFromPoses(problem, [tuple(p[:3]) + (tuple(p[3]),) for p in saved["poses"]])
+        ok, got = _valid(problem, layout, raw)
+        if ok:
+            best, best_n = layout, got
+            unit_of = {m[0][0]: k for k, (_, _, m) in enumerate(units)}
+            start = [
+                {"item_id": unit_of[t], "transformation": {"rotation": float(th), "translation": [float(c[0]), float(c[1])]}}
+                for t, _, th, c in saved["poses"]
+            ]
+            n = best_n + 1
+            placed = _addColumn(problem, units, start, 1)
+            print(f"chain: warm start from a saved layout with {best_n} sets", flush=True)
     best_width, best_result = math.inf, None
     rng = random.Random(seed)
     while best_n < problem.n_max:
