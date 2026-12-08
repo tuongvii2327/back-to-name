@@ -19,6 +19,7 @@ import threading  # noqa: E402
 
 from app.render import interactiveSvg, layoutDxf, pieceBounds  # noqa: E402
 from nesting_core.checker import check  # noqa: E402
+from nesting_core.constants import section  # noqa: E402
 from nesting_core.output import _formatNumbers  # noqa: E402
 from nesting_core.preprocess import loadProblem  # noqa: E402
 from nesting_core.strategies import STRATEGY_MODULES, getStrategy  # noqa: E402
@@ -31,7 +32,7 @@ MODES = {
     "Tối ưu (song song A / B / lai)": ("portfolio", {}),
     "Tuỳ chỉnh": None,
 }
-FABRIC_PRICE_PER_M2 = 60_000  # VND, only for the savings estimate shown to the user
+FABRIC_PRICE_PER_M2 = section("app")["fabric_price_per_m2"]  # VND, only for the savings estimate shown to the user
 
 st.set_page_config(page_title="Xếp sơ đồ cắt vải", layout="wide")
 st.title("Xếp sơ đồ cắt vải")

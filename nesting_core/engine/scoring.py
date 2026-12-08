@@ -20,6 +20,10 @@ import numpy as np
 import shapely
 from shapely import affinity
 
+from ..constants import section
+
+_HUG = section("engine.hug")
+
 
 def bottomLeft(layout, shape, pts):
     """Smallest x, ties broken by smallest y."""
@@ -27,7 +31,15 @@ def bottomLeft(layout, shape, pts):
 
 
 class HugScorer:
-    def __init__(self, hug_weight=0.5, touch_mm=0.3, sample_mm=4.0, x_slack_mm=60.0, top_k=6, dead_weight=0.01):
+    def __init__(
+        self,
+        hug_weight=_HUG["hug_weight"],
+        touch_mm=_HUG["touch_mm"],
+        sample_mm=_HUG["sample_mm"],
+        x_slack_mm=_HUG["x_slack_mm"],
+        top_k=_HUG["top_k"],
+        dead_weight=_HUG["dead_weight"],
+    ):
         self.hug_weight = hug_weight
         self.touch_mm = touch_mm
         self.sample_mm = sample_mm

@@ -30,6 +30,7 @@ import numpy as np  # noqa: E402
 from ml.features import FEATURE_VERSION, PIECE_FEATURES, candidateFeatures, pieceRows, setFeatures  # noqa: E402
 from nesting_core.bench import gitCommit, listFiles  # noqa: E402
 from nesting_core.checker import check  # noqa: E402
+from nesting_core.constants import section  # noqa: E402
 from nesting_core.engine import ENGINE_VERSION  # noqa: E402
 from nesting_core.output import _formatNumbers  # noqa: E402
 from nesting_core.preprocess import loadProblem  # noqa: E402
@@ -40,8 +41,8 @@ ARMS = {f"b_{k}": ("greedy_b", {"order_key": k}) for k in ORDER_KEYS}
 ARMS["hybrid_sa"] = ("hybrid", {"optimizer": "sa"})
 ARMS["tiling_sa"] = ("tiling_a", {"optimizer": "sa"})
 LONG_ARM = "long"  # plan: "chạy solver lâu" - the long-mode config (configs/long_config.json)
-PAIR_TOUCH_MM = 3.0  # two pieces closer than this in the best layout count as a fitting pair
-CANDIDATE_TOP_K = 6  # candidates logged per placement for the position model
+PAIR_TOUCH_MM = section("data")["pair_touch_mm"]  # two pieces closer than this in the best layout count as a fitting pair
+CANDIDATE_TOP_K = section("data")["candidate_top_k"]  # candidates logged per placement for the position model
 
 
 def orderFor(problem, key):

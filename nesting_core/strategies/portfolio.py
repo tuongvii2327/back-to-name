@@ -22,16 +22,19 @@ import time
 from concurrent.futures import ProcessPoolExecutor
 
 from ..checker import check
+from ..constants import section
 from ..engine import Layout
 from ..output import _formatNumbers
 
 STRATEGY_NAME = "portfolio"
-STRATEGY_VERSION = "003"  # bump when the results of this strategy change
+STRATEGY_VERSION = "004"  # bump when the results of this strategy change
 
-DEFAULT_B = {"restarts": True}
-DEFAULT_CLUSTER = {"optimizer": "sa", "opt_frac": 0.6}
-EXTRA_B_KEYS = ("mrr_w", "perimeter", "max_radius")
-CHECK_MARGIN_S = 6.0  # time kept for collecting results and the final checks
+_C = section("strategy.portfolio")
+DEFAULT_B = {}  # greedy_b defaults (restarts from [strategy.greedy_b])
+DEFAULT_CLUSTER = {"optimizer": _C["cluster_optimizer"], "opt_frac": _C["cluster_opt_frac"]}
+EXTRA_B_KEYS = tuple(_C["extra_b_keys"])
+CHECK_MARGIN_S = _C["check_margin_s"]  # time kept for collecting results and the final checks
+WORKERS = _C["workers"]  # 0 = os.cpu_count()
 
 
 def _poses(layout):
@@ -60,7 +63,7 @@ def _runTask(problem_json, kind, options, seconds):
 
     opts = dict(options)
     optimizer = opts.pop("optimizer", "sa")
-    opt_frac = opts.pop("opt_frac", 0.6)
+    opt_frac = opts.pop("opt_frac", _C["cluster_opt_frac"])
     seed = opts.pop("seed", 0)
     scorer = opts.pop("scorer", "bottom_left")
     tiling_opts = tilingOptions(**opts)
@@ -98,14 +101,15 @@ def planTasks(workers, b_options, cluster_options):
     """Base tasks first (priority order), then extras for spare cores."""
     tasks = [("b", dict(b_options)), ("cluster", dict(cluster_options))]
     extras = [("b", dict(b_options, order_key=k)) for k in EXTRA_B_KEYS]
-    extras += [("cluster", dict(cluster_options, seed=s, optimizer="ga" if s % 2 else "sa")) for s in range(1, 8)]
+    if cluster_options.get("optimizer", "none") != "none":  # other seeds only matter when the cluster is optimized
+        extras += [("cluster", dict(cluster_options, seed=s)) for s in range(1, 8)]
     return tasks + extras[: max(0, workers - len(tasks))]
 
 
 def solve(problem, deadline, b_options=None, cluster_options=None, workers=None, weights=None):
     raw = _rawJson(problem)
     budget = deadline - time.perf_counter() - CHECK_MARGIN_S
-    workers = workers or os.cpu_count() or 1
+    workers = workers or WORKERS or os.cpu_count() or 1
     tasks = planTasks(workers, b_options or DEFAULT_B, cluster_options or DEFAULT_CLUSTER)
     results = []
     if workers >= 2:
@@ -117,7 +121,7 @@ def solve(problem, deadline, b_options=None, cluster_options=None, workers=None,
                 except Exception as exc:  # a failing task must not sink the others
                     print(f"portfolio task {kind} failed: {exc}")
     else:  # one core: run the base tasks one after another in priority order
-        weights = weights or [0.5, 0.5]
+        weights = weights or list(_C["weights"])
         for (kind, opts), w in zip(tasks[:2], weights, strict=True):
             share = max(budget * w, 0.0) if kind == "b" else max(deadline - CHECK_MARGIN_S - time.perf_counter(), 0.0)
             try:

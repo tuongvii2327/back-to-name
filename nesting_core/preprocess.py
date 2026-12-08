@@ -15,12 +15,14 @@ from shapely import affinity
 from shapely.geometry import Point, Polygon
 
 from .checker import GAP
+from .constants import section
 from .output import circlePlacement, polygonPlacement
 
-OFFSET_MARGIN = 1e-3  # extra buffer to cover chord error of the round buffer (mm)
+_C = section("preprocess")
+OFFSET_MARGIN = _C["offset_margin"]  # extra buffer to cover chord error of the round buffer (mm)
 OFFSET_DISTANCE = GAP / 2.0 + OFFSET_MARGIN
-QUAD_SEGS = 16  # segments per quarter circle for buffers and circles
-BASE_ANGLES_DEG = (0.0, 90.0, 180.0, 270.0)
+QUAD_SEGS = _C["quad_segs"]  # segments per quarter circle for buffers and circles
+BASE_ANGLES_DEG = tuple(_C["base_angles_deg"])
 
 
 @dataclass

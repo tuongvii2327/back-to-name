@@ -5,7 +5,9 @@ import math
 
 import numpy as np
 
-DECIMALS = 10  # organizer advises >= 9 decimals
+from .constants import section
+
+DECIMALS = section("run")["decimals"]  # organizer advises >= 9 decimals
 
 
 def placePolygon(original, theta, translation):

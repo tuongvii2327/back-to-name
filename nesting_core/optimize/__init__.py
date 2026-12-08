@@ -4,12 +4,13 @@ Both optimizers share Genome / ClusterProblem from .common and return the best G
 with its Tiling. The NFP cache is shared between all evaluations.
 """
 
+from ..constants import section
 from .common import ClusterProblem, Genome, OrderProblem
 from .ga import runGa
 from .sa import runSa
 
 OPTIMIZERS = {"sa": runSa, "ga": runGa}
-GA_SHARE_IN_GA_SA = 0.6  # "ga_sa": GA for this share of the time, then SA from the GA winner
+GA_SHARE_IN_GA_SA = section("optimize")["ga_share_in_ga_sa"]  # "ga_sa": GA for this share of the time, then SA from the GA winner
 
 
 def runOptimizer(name, problem, deadline, start=None):

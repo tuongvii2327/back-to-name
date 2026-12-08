@@ -13,6 +13,7 @@ import shapely
 from shapely import affinity
 
 from ..checker import GAP
+from ..constants import section
 from ..geometry import circleDistance, polygonCircleDistance
 from ..preprocess import placementFromPose
 from .bitmap import OccupancyGrid, corePoints
@@ -21,12 +22,13 @@ from .nfp import ForbiddenCache, NfpCache, findNfp
 from .scoring import bottomLeft
 from .shapes import SCALE, ShapeCache
 
-COARSE_SIMPLIFY_TOL = 1.0  # mm, outline tolerance of the coarse hulls used by the multi-resolution search
-TIGHTEN_REACH_MM = 4.0  # how far a coarse pose may slide left / down on exact geometry
-TIGHTEN_TOL_MM = 0.02
+_C = section("engine.layout")
+COARSE_SIMPLIFY_TOL = _C["coarse_simplify_tol"]  # mm, coarse hulls of the multi-resolution search
+TIGHTEN_REACH_MM = _C["tighten_reach_mm"]  # how far a coarse pose may slide left / down on exact geometry
+TIGHTEN_TOL_MM = _C["tighten_tol_mm"]
 
-CLEARANCE = 1e-7  # mm kept above the gap in the exact check
-BOUNDS_EPS = 1e-9  # mm tolerance on fabric bounds in the exact check
+CLEARANCE = _C["clearance"]  # mm kept above the gap in the exact check
+BOUNDS_EPS = _C["bounds_eps"]  # mm tolerance on fabric bounds in the exact check
 
 
 @dataclass

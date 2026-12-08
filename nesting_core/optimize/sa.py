@@ -3,8 +3,11 @@
 import math
 import time
 
-SA_T0 = 0.3  # start temperature, in fitness units (1.0 = one set)
-SA_T1 = 0.005  # end temperature
+from ..constants import section
+
+_C = section("optimize.sa")
+SA_T0 = _C["t0"]  # start temperature, in fitness units (1.0 = one set)
+SA_T1 = _C["t1"]  # end temperature
 
 
 def runSa(cluster_problem, deadline, start=None):

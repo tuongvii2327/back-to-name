@@ -28,7 +28,15 @@ uv sync --group app --group ml   # app Streamlit
 
 ```bash
 # Giải một đề: JSON vào -> JSON nộp (luôn qua checker; lỗi thì lùi về tham lam B, rồi lời giải rỗng)
-uv run python -m nesting_core.solve data/raw/train/set_000000.json -o output.json --time 100
+# Tổ hợp ý chạy = nhóm [switches] trong constants.toml (mọi tham số hằng cũng nằm trong file này)
+uv run python -m nesting_core.solve data/raw/train/set_000000.json -o output.json
+
+# Chạy một tổ hợp của bảng tổ hợp theo mã 9 chữ cái (docs/ma-to-hop.md)
+uv run python -m nesting_core.solve data/raw/train/set_000000.json -o output.json --code NHmPrSbxT
+
+# Benchmark một / nhiều tổ hợp (ghi results/combos/<mã>_e<engine>_s<chiến lược>.csv, chạy tiếp được khi bị ngắt)
+uv run python -m nesting_core.bench data/raw/train --files configs/eval50.txt --code NHmPrSbxT --workers 4
+uv run python scripts/list_combos.py --jobs jobs/run1 --groups 20     # chia các mã khác nhau thành file job
 
 # Kiểm tra một lời giải bằng checker nội bộ
 uv run python -m nesting_core.check data/raw/train/set_000000.json output.json

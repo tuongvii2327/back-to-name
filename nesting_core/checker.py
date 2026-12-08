@@ -11,6 +11,7 @@ from collections import Counter, defaultdict
 
 import numpy as np
 
+from .constants import section
 from .geometry import (
     circleDistance,
     fitRigid,
@@ -19,8 +20,9 @@ from .geometry import (
     polygonDistance,
 )
 
-EPS = 1e-6  # tolerance used by the organizer checker
-GAP = 1.0  # required cut gap between any two pieces (mm)
+_C = section("checker")
+EPS = _C["eps"]  # tolerance used by the organizer checker
+GAP = _C["gap"]  # required cut gap between any two pieces (mm)
 
 
 def _isNumber(value):

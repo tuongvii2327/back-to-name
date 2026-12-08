@@ -6,11 +6,14 @@ tournament selection, order crossover, mutation, elitism; stops at the deadline.
 
 import time
 
-GA_POPULATION = 12
-GA_TOURNAMENT = 3
-GA_ELITE = 2
-GA_MUTATION = 0.4
-GA_RANDOM_SHARE = 0.2  # plan section 4: keep about 20 % random genomes for diversity
+from ..constants import section
+
+_C = section("optimize.ga")
+GA_POPULATION = _C["population"]
+GA_TOURNAMENT = _C["tournament"]
+GA_ELITE = _C["elite"]
+GA_MUTATION = _C["mutation"]
+GA_RANDOM_SHARE = _C["random_share"]  # plan section 4: keep about 20 % random genomes for diversity
 
 
 def runGa(cluster_problem, deadline, seeds=None, population=GA_POPULATION):

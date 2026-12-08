@@ -3,22 +3,27 @@
 Genome = (order of piece types, angle choice per type). An angle choice k >= 0 fixes the
 type to its k-th candidate angle; -1 lets the engine try every candidate angle.
 
-Fitness (higher is better) = sets + 0.5 * (1 - used length / L) + 0.4 * (1 - cluster box / fabric):
+Fitness = sets + w1 * (1 - used length / L) + w2 * (1 - cluster box / fabric), w from [optimize.fitness]:
 more sets always wins; at equal sets less fabric used, then a smaller cluster (plan section 4).
 """
 
 import random
 from dataclasses import dataclass
 
+from ..constants import section
 from ..engine import Layout
 from ..strategies.tiling_a import bestTiling
+
+_FIT = section("optimize.fitness")
+UNUSED_LENGTH_WEIGHT = _FIT["unused_length_weight"]
+CLUSTER_BOX_WEIGHT = _FIT["cluster_box_weight"]
 
 
 def clusterFitness(problem, tiling):
     """Plan section 4: most sets; ties -> least fabric length used; then smallest cluster box (brief 05, 3)."""
     used = 1.0 - tiling.used_length / problem.L
     box = 1.0 - tiling.cluster.width * tiling.cluster.height / (problem.L * problem.W)
-    return tiling.sets + 0.5 * used + 0.4 * box
+    return tiling.sets + UNUSED_LENGTH_WEIGHT * used + CLUSTER_BOX_WEIGHT * box
 
 
 @dataclass(frozen=True)
@@ -149,6 +154,6 @@ class OrderProblem(ClusterProblem):
         self.evaluations += 1
         layout = self.tiling(genome)
         sets = len({p.set_id for p in layout.placed})
-        result = (sets + 0.5 * (1.0 - layout.usedLength() / self.problem.L), layout)
+        result = (sets + UNUSED_LENGTH_WEIGHT * (1.0 - layout.usedLength() / self.problem.L), layout)
         self._memo[genome.key()] = result
         return result

@@ -28,6 +28,7 @@ import shapely
 from shapely import affinity
 from shapely.geometry import LineString, Point, Polygon
 
+from ..constants import section
 from ..engine import Layout
 from ..engine.scoring import HugScorer
 from ..engine.shapes import SCALE
@@ -38,12 +39,15 @@ _HUG = HugScorer(dead_weight=0.0)
 STRATEGY_NAME = "tiling_a"
 STRATEGY_VERSION = "003"  # bump when the results of this strategy change
 
-SHIFT_MARGIN = 1e-3  # mm added to every shift read off the NFP boundary (touching hulls are allowed)
-EDGE_MARGIN = 1e-4  # mm kept from the fabric edges when placing copies
-STAGGER_FRACS = (0.0, 0.25, 0.5, 0.75)
-CLUSTER_HUG_WEIGHT = 0.05  # contact bonus, in units of the cluster box size
-CLUSTER_HUG_TOP_K = 6
-PAIR_OFFSET_STEPS = 12  # vertical offsets tried when pairing a cluster with its 180 deg copy
+_C = section("strategy.tiling_a")
+SHIFT_MARGIN = _C["shift_margin"]  # mm added to every shift read off the NFP boundary (touching hulls are allowed)
+EDGE_MARGIN = _C["edge_margin"]  # mm kept from the fabric edges when placing copies
+STAGGER_FRACS = tuple(_C["stagger_fracs"])
+CLUSTER_HUG_WEIGHT = _C["cluster_hug_weight"]  # contact bonus, in units of the cluster box size
+CLUSTER_HUG_TOP_K = _C["cluster_hug_top_k"]
+PAIR_OFFSET_STEPS = _C["pair_offset_steps"]  # vertical offsets tried when pairing a cluster with its 180 deg copy
+TURN90 = _C["turn90"]  # also try the cluster turned by 90 deg
+OPT_FRAC = _C["opt_frac"]
 
 
 @dataclass
@@ -115,7 +119,7 @@ def buildCluster(
     problem, sequence, angles=None, shapes=None, nfp_cache=None, pairs=False, hug=False, layout_opts=None, pair_scores=None
 ):
     """One set packed into a small bounding box: (Cluster, shapes, nfp_cache), or None if it does not fit."""
-    layout = Layout(problem, engine="nfp", shapes=shapes, nfp_cache=nfp_cache, **(layout_opts or {}))
+    layout = Layout(problem, shapes=shapes, nfp_cache=nfp_cache, **({"engine": "nfp"} | (layout_opts or {})))
     scorer = hugBboxScorer if hug else bboxScorer
     plan = [("single", t) for t in sequence]
     if pairs:
@@ -308,7 +312,7 @@ def bestTiling(
     angles=None,
     rot180=True,
     stagger=True,
-    turn90=True,
+    turn90=TURN90,
     shapes=None,
     nfp_cache=None,
     pairs=False,
@@ -339,7 +343,7 @@ def bestTiling(
 
 def layoutFromTiling(problem, tiling, shapes=None, nfp_cache=None, engine="nfp", layout_opts=None):
     """Layout with every copy of the tiling added as whole sets (exact check per piece)."""
-    layout = Layout(problem, engine=engine, shapes=shapes, nfp_cache=nfp_cache, **(layout_opts or {}))
+    layout = Layout(problem, shapes=shapes, nfp_cache=nfp_cache, **({"engine": engine} | (layout_opts or {})))
     per = len(tiling.cluster.poses) // tiling.cluster.sets
     set_id = 0
     for ox, oy in tiling.origins:
@@ -359,9 +363,19 @@ def layoutFromTiling(problem, tiling, shapes=None, nfp_cache=None, engine="nfp",
     return layout
 
 
-def tilingOptions(rot180=True, stagger=True, turn90=True, pairs=False, hug=False, bitmap=False, multires=False, pair_scores=None):
+def tilingOptions(
+    rot180=True,
+    stagger=True,
+    turn90=TURN90,
+    pairs=False,
+    hug=False,
+    bitmap=False,
+    multires=False,
+    pair_scores=None,
+    engine="nfp",
+):
     """Options shared by bestTiling / ClusterProblem."""
-    layout_opts = {"bitmap": bitmap, "multires": multires}
+    layout_opts = {"bitmap": bitmap, "multires": multires, "engine": engine}
     return {
         "rot180": rot180,
         "stagger": stagger,
@@ -398,7 +412,7 @@ def solve(
     deadline,
     rot180=True,
     stagger=True,
-    turn90=True,
+    turn90=TURN90,
     pairs=False,
     hug=False,
     bitmap=False,
@@ -406,13 +420,14 @@ def solve(
     order=None,
     angles=None,
     optimizer="none",
-    opt_frac=0.85,
+    opt_frac=OPT_FRAC,
     seed=0,
     seeds=None,
     pair_scores=None,
+    engine="nfp",
 ):
     t0 = time.perf_counter()
-    opts = tilingOptions(rot180, stagger, turn90, pairs, hug, bitmap, multires, pair_scores)
+    opts = tilingOptions(rot180, stagger, turn90, pairs, hug, bitmap, multires, pair_scores, engine)
     tiling, shapes, nfp_cache = planTiling(problem, t0 + opt_frac * (deadline - t0), opts, order, angles, optimizer, seed, seeds)
     if tiling is None:
         return Layout(problem, shapes=shapes, nfp_cache=nfp_cache)

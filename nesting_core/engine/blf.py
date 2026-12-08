@@ -7,12 +7,14 @@ distance is found by bisection on hull collisions.
 
 import numpy as np
 
+from ..constants import section
 from .nfp import ifpRect
 from .shapes import SCALE
 
-BISECT_TOL = 0.05  # mm, stop bisection when the bracket is this small
-MOVE_TOL = 0.1  # mm, stop sliding when a full down+left pass moves less than this
-MAX_PASSES = 50
+_C = section("engine.blf")
+BISECT_TOL = _C["bisect_tol"]  # mm, stop bisection when the bracket is this small
+MOVE_TOL = _C["move_tol"]  # mm, stop sliding when a full down+left pass moves less than this
+MAX_PASSES = _C["max_passes"]
 
 
 def _slide(layout, shape, center, direction, limit):

@@ -1,0 +1,363 @@
+# =====================================================================================
+# constants.toml – mọi tham số hằng của solver, đọc bằng nesting_core/constants.py
+#
+#   from nesting_core.constants import section, switches
+#
+# Đổi file khác: đặt biến môi trường NESTING_CONSTANTS=đường/dẫn/file.toml.
+# Đơn vị mặc định: mm, giây, độ. Đổi một giá trị làm kết quả xếp khác đi thì phải tăng
+# ENGINE_VERSION (nhóm engine.*) hoặc STRATEGY_VERSION (nhóm strategy.* / optimize.*) theo quy ước.
+# Mã tổ hợp 9 chữ cái (docs/ma-to-hop.md) ghi đè nhóm [switches] khi chạy với --code.
+# =====================================================================================
+
+
+# -------------------------------------------------------------------------------------
+# [switches] CÔNG TẮC BẬT / TẮT CÁC Ý (core + 💡) của engine, chiến lược và tối ưu.
+# `uv run python -m nesting_core.solve in.json -o out.json` và `nesting_core.bench --switches`
+# chạy đúng tổ hợp bật ở đây (nesting_core/combo.py dựng cấu hình chiến lược từ nhóm này).
+# Tương ứng 1-1 với 9 vị trí của mã tổ hợp trong docs/ma-to-hop.md.
+# -------------------------------------------------------------------------------------
+[switches]
+# Vị trí 1 – Engine gốc đặt mảnh: "nfp" (No-Fit Polygon) hoặc "blf" (Bottom-Left Fill).
+# Dùng ở: engine/layout.py (Layout.engine), mọi chiến lược.
+engine = "nfp"
+
+# Vị trí 2 – 💡 Hàm chấm ôm sát (cộng điểm chu vi tiếp xúc, trừ khoảng trống chết).
+# Dùng ở: engine/scoring.py HugScorer; B / lai dùng scorer "hug", A dựng cluster với hug.
+hug = false
+
+# Vị trí 3 – 💡 Lọc nhanh bitmap: lưới thô loại vị trí chắc chắn va chạm trước khi kiểm vector.
+# Dùng ở: engine/bitmap.py, Layout(bitmap=True).
+bitmap = false
+
+# Vị trí 4 – 💡 Tiền ghép cặp: ghép sẵn cặp mảnh thành "siêu mảnh" gần lồi.
+# Dùng ở: pairing.py; greedy_b (pairs) và dựng cluster của A / lai.
+pairs = false
+
+# Vị trí 5 – 💡 Đa phân giải: tìm trên hull thô rồi siết lại trên hình thật.
+# Dùng ở: Layout(multires=True), engine/layout.py tighten().
+multires = false
+
+# Vị trí 6 – Tối ưu metaheuristic: "none", "ga", "sa", "ga_sa" (GA rồi SA).
+# Dùng ở: optimize/ (B: thứ tự + góc trong bộ; A / lai / song song: cluster).
+optimizer = "none"
+
+# Vị trí 7–8 – Chiến lược xếp (bật 1 hoặc 2 mục; bảng tổ hợp xét 6 đơn + 15 cặp).
+#   strategy_b  : B – tham lam từng bộ (strategies/greedy_b.py)
+#   strategy_a  : A – lát gạch cluster (strategies/tiling_a.py)
+#   rot180      : 💡 Xoay 180° xen kẽ – áp cho A / lai / song song; bật riêng thì ngầm là A
+#   stagger     : 💡 Lệch hàng – như rot180
+#   hybrid      : 💡 Lai A + B: lát gạch rồi lấp đuôi + mép trên bằng B (strategies/hybrid.py)
+#   portfolio   : 💡 Song song A / B / lai, lấy n lớn nhất (strategies/portfolio.py)
+# Hai chiến lược chạy được cùng bật → strategies/best_of.py chạy cả hai, lấy n lớn hơn.
+strategy_b = false
+strategy_a = false
+rot180 = true
+stagger = true
+hybrid = false
+portfolio = true
+
+# Vị trí 9 – Chế độ thời gian: false = chuẩn (run.time_limit_s), true = chạy lâu (run.long_time_limit_s).
+long_mode = false
+
+# 💡 Lấp khe cuối (ưu tiên thấp, KHÔNG có trong bảng tổ hợp): sau B thử thêm bộ với nhiều góc.
+# Dùng ở: greedy_b.gapFill.
+gap_fill = false
+
+
+# -------------------------------------------------------------------------------------
+# [run] Thời gian chạy và an toàn đầu ra của nesting_core/solve.py
+# -------------------------------------------------------------------------------------
+[run]
+# Giới hạn thời gian mặc định mỗi test (s). BTC cho tối đa 120 s. Dùng ở: solve.py, bench.py.
+time_limit_s = 100.0
+# Giới hạn ở chế độ chạy lâu (s), dùng để sinh dữ liệu. Dùng ở: solve.py khi long_mode / --long.
+long_time_limit_s = 600.0
+# Thời gian chừa cho lần checker cuối + ghi file (s). Dùng ở: solve.solveJson.
+final_check_s = 2.0
+# Số chữ số thập phân khi in toạ độ (BTC khuyên >= 9). Dùng ở: output.py.
+decimals = 10
+
+
+# -------------------------------------------------------------------------------------
+# [checker] Quy định của BTC – KHÔNG đổi trừ khi BTC đổi đề. Dùng ở: checker.py và mọi nơi kiểm khe.
+# -------------------------------------------------------------------------------------
+[checker]
+# Dung sai của checker BTC (mm): đỉnh nộp lệch bản khớp, khe >= GAP - EPS, biên [-EPS, L+EPS].
+eps = 1e-6
+# Khe cắt tối thiểu giữa mọi cặp mảnh (mm).
+gap = 1.0
+
+
+# -------------------------------------------------------------------------------------
+# [preprocess] Đọc đề, nới mảnh, góc thử mặc định. Dùng ở: nesting_core/preprocess.py.
+# -------------------------------------------------------------------------------------
+[preprocess]
+# Biên an toàn cộng thêm vào nửa khe khi nới mảnh (mm), bù sai số dây cung của buffer tròn.
+# Khoảng nới = gap / 2 + offset_margin.
+offset_margin = 1e-3
+# Số đoạn cho 1/4 đường tròn khi buffer và khi xấp xỉ hình tròn.
+quad_segs = 16
+# Góc thử mặc định của mỗi mảnh (độ), dùng khi mảnh không có góc ứng viên riêng.
+base_angles_deg = [0.0, 90.0, 180.0, 270.0]
+
+
+# -------------------------------------------------------------------------------------
+# [engine.shapes] Hình va chạm (hull) của mảnh đã xoay. Dùng ở: engine/shapes.py.
+# -------------------------------------------------------------------------------------
+[engine.shapes]
+# Số đơn vị nguyên pyclipper trên 1 mm.
+scale = 10000
+# Dung sai Douglas-Peucker khi đơn giản hoá đường viền hull (mm).
+simplify_tol = 0.2
+# Giới hạn mitre khi nới hull (mitre luôn chứa bản nới tròn).
+hull_mitre_limit = 2.0
+# Số cạnh của đa giác ngoại tiếp hình tròn đã nới.
+circle_hull_sides = 32
+# Khoảng chừa với mép vải (mm). Dùng ở: shapes.py, nfp.ifpRect.
+bounds_safety = 1e-5
+
+
+# -------------------------------------------------------------------------------------
+# [engine.layout] Kiểm tra chính xác và 💡 đa phân giải. Dùng ở: engine/layout.py.
+# -------------------------------------------------------------------------------------
+[engine.layout]
+# Khoảng cộng thêm trên khe khi kiểm vector (mm).
+clearance = 1e-7
+# Dung sai mép vải khi kiểm vector (mm).
+bounds_eps = 1e-9
+# 💡 Đa phân giải: dung sai đơn giản hoá của hull thô dùng để tìm nhanh (mm).
+coarse_simplify_tol = 1.0
+# 💡 Đa phân giải: quãng tối đa một vị trí thô được trượt trái / xuống trên hình thật (mm).
+tighten_reach_mm = 4.0
+# 💡 Đa phân giải: độ chính xác chia đôi khi siết (mm).
+tighten_tol_mm = 0.02
+
+
+# -------------------------------------------------------------------------------------
+# [engine.nfp] Engine No-Fit Polygon. Dùng ở: engine/nfp.py.
+# -------------------------------------------------------------------------------------
+[engine.nfp]
+# Bỏ hull đã đặt nằm trước x_floor / y_floor quá khoảng này khi hợp NFP (mm).
+floor_margin_mm = 2.0
+# Số ứng viên kiểm vector mỗi góc trước khi bỏ góc đó.
+max_verify = 30
+
+
+# -------------------------------------------------------------------------------------
+# [engine.blf] Engine Bottom-Left Fill. Dùng ở: engine/blf.py.
+# -------------------------------------------------------------------------------------
+[engine.blf]
+# Dừng chia đôi khi khoảng còn nhỏ hơn giá trị này (mm).
+bisect_tol = 0.05
+# Dừng trượt khi một lượt xuống + trái di chuyển ít hơn giá trị này (mm).
+move_tol = 0.1
+# Số lượt xuống + trái tối đa cho một mảnh.
+max_passes = 50
+
+
+# -------------------------------------------------------------------------------------
+# [engine.bitmap] 💡 Lọc nhanh bitmap. Dùng ở: engine/bitmap.py.
+# -------------------------------------------------------------------------------------
+[engine.bitmap]
+# Kích thước ô lưới (mm).
+cell_mm = 5.0
+# Khoảng cách các điểm lõi bên trong hull của mảnh (mm).
+core_step_mm = 10.0
+
+
+# -------------------------------------------------------------------------------------
+# [engine.hug] 💡 Hàm chấm ôm sát (HugScorer). Dùng ở: engine/scoring.py.
+# score = x - hug_weight * chu_vi_tiếp_xúc + dead_weight * diện_tích_trống_chết
+# -------------------------------------------------------------------------------------
+[engine.hug]
+# Hệ số thưởng cho mỗi mm chu vi tiếp xúc.
+hug_weight = 0.5
+# Một điểm trên viền coi là tiếp xúc khi cách hull khác / mép vải dưới giá trị này (mm).
+touch_mm = 0.3
+# Khoảng lấy mẫu dọc viền hull khi đo tiếp xúc (mm).
+sample_mm = 4.0
+# Chỉ chấm lại các ứng viên có x không quá ứng viên trái nhất + giá trị này (mm).
+x_slack_mm = 60.0
+# Số ứng viên trái nhất được chấm lại bằng hàm ôm sát.
+top_k = 6
+# Hệ số phạt mỗi mm² khoảng trống chết (khe quá hẹp cho mảnh nhỏ nhất).
+dead_weight = 0.01
+
+
+# -------------------------------------------------------------------------------------
+# [pairing] 💡 Tiền ghép cặp. Dùng ở: nesting_core/pairing.py.
+# -------------------------------------------------------------------------------------
+[pairing]
+# Độ lồi tối thiểu (diện tích / diện tích bao lồi) để giữ một cặp.
+convexity_min = 0.85
+# Góc lệch thử khi ghép 2 mảnh cùng loại (độ).
+self_angles_deg = [180.0]
+# Góc lệch thử khi ghép 2 loại khác nhau (độ).
+cross_angles_deg = [0.0, 90.0, 180.0, 270.0]
+# Chỉ ghép chéo trong K loại đa giác lớn nhất.
+cross_top_k = 4
+# Khoảng cộng thêm trên khe khi kiểm cặp (mm).
+clearance = 1e-6
+# Phép đóng nhỏ để hull của cặp liền một khối (mm).
+closing_mm = 0.05
+# Khoảng lấy mẫu ứng viên dọc cạnh NFP (mm).
+sample_mm = 4.0
+# Số ứng viên thô tốt nhất được tinh chỉnh.
+refine_top = 3
+# Số điểm tinh chỉnh từ ứng viên tới mỗi điểm lân cận.
+refine_steps = 41
+
+
+# -------------------------------------------------------------------------------------
+# [strategy.greedy_b] Chiến lược B. Dùng ở: strategies/greedy_b.py.
+# -------------------------------------------------------------------------------------
+[strategy.greedy_b]
+# B chạy lại với các thứ tự mảnh khác khi còn giờ, giữ lần nhiều bộ nhất (khi không tối ưu).
+restarts = true
+# Các khoá sắp thứ tự mảnh khi restart (giảm dần theo đặc trưng).
+restart_keys = ["area", "mrr_w", "perimeter", "max_radius"]
+# 💡 Lấp khe cuối: bước góc thêm (độ).
+gap_fill_step_deg = 15.0
+# Tối ưu B: phần thời gian dành cho GA / SA (phần còn lại chạy lại cá thể thắng).
+opt_frac = 0.7
+# Tối ưu B: thời gian tối đa của một lần đánh giá cá thể (s).
+eval_cap_s = 20.0
+
+
+# -------------------------------------------------------------------------------------
+# [strategy.tiling_a] Chiến lược A (lát gạch). Dùng ở: strategies/tiling_a.py.
+# -------------------------------------------------------------------------------------
+[strategy.tiling_a]
+# Thử thêm cluster xoay 90°.
+turn90 = true
+# Khoảng cộng thêm vào mỗi bước lặp đọc từ biên NFP (mm).
+shift_margin = 1e-3
+# Khoảng chừa với mép vải khi đặt bản sao (mm).
+edge_margin = 1e-4
+# 💡 Lệch hàng: các tỉ lệ dx thử cho hàng sau.
+stagger_fracs = [0.0, 0.25, 0.5, 0.75]
+# 💡 Ôm sát khi dựng cluster: hệ số thưởng tiếp xúc (theo kích thước hộp cluster).
+cluster_hug_weight = 0.05
+# 💡 Ôm sát khi dựng cluster: số ứng viên được chấm lại.
+cluster_hug_top_k = 6
+# 💡 Xoay 180°: số độ lệch dọc thử khi ghép cluster với bản xoay.
+pair_offset_steps = 12
+# Phần thời gian dành cho tối ưu cluster khi A chạy một mình.
+opt_frac = 0.85
+
+
+# -------------------------------------------------------------------------------------
+# [strategy.hybrid] 💡 Lai A + B. Dùng ở: strategies/hybrid.py.
+# -------------------------------------------------------------------------------------
+[strategy.hybrid]
+# Dải lấp bằng B bắt đầu lùi lại bao nhiêu lần bề rộng / cao cluster tính từ cuối phần lát gạch.
+tail_backoff = 1.0
+# Phần thời gian dành cho tối ưu cluster.
+opt_frac = 0.4
+
+
+# -------------------------------------------------------------------------------------
+# [strategy.portfolio] 💡 Song song A / B / lai. Dùng ở: strategies/portfolio.py.
+# -------------------------------------------------------------------------------------
+[strategy.portfolio]
+# Phần thời gian của tác vụ cluster dành cho tối ưu (phần còn lại lấp lai).
+cluster_opt_frac = 0.6
+# Tối ưu mặc định của tác vụ cluster khi gọi portfolio trực tiếp (không qua [switches]).
+# Các tác vụ cluster phụ (nhân dư) chạy cùng tối ưu này với seed khác; "none" thì không có tác vụ phụ.
+cluster_optimizer = "sa"
+# Khoá thứ tự mảnh cho các tác vụ B phụ khi còn nhân dư.
+extra_b_keys = ["mrr_w", "perimeter", "max_radius"]
+# Thời gian chừa để gom kết quả và kiểm tra cuối (s).
+check_margin_s = 6.0
+# Chia thời gian khi chỉ có 1 nhân: [B, cluster].
+weights = [0.5, 0.5]
+# Số tiến trình song song; 0 = os.cpu_count(). Đặt cố định (vd 2) để kết quả benchmark
+# không phụ thuộc số nhân của máy chạy.
+workers = 0
+
+
+# -------------------------------------------------------------------------------------
+# [strategy.best_of] Chạy 2 chiến lược (một cặp trong bảng tổ hợp), lấy n lớn hơn.
+# Dùng ở: strategies/best_of.py.
+# -------------------------------------------------------------------------------------
+[strategy.best_of]
+# Thời gian chừa để gom kết quả và kiểm tra cuối (s).
+check_margin_s = 4.0
+
+
+# -------------------------------------------------------------------------------------
+# [optimize] Tham số chung của tối ưu. Dùng ở: optimize/__init__.py.
+# -------------------------------------------------------------------------------------
+[optimize]
+# "ga_sa": phần thời gian chạy GA, sau đó SA từ cá thể thắng.
+ga_share_in_ga_sa = 0.6
+
+# [optimize.ga] Thuật toán di truyền. Dùng ở: optimize/ga.py.
+[optimize.ga]
+# Kích thước quần thể.
+population = 12
+# Số cá thể mỗi vòng chọn lọc giải đấu.
+tournament = 3
+# Số cá thể tốt nhất giữ nguyên sang thế hệ sau.
+elite = 2
+# Xác suất đột biến mỗi cá thể con.
+mutation = 0.4
+# Tỉ lệ cá thể ngẫu nhiên tối thiểu khi có hạt giống từ AI (plan mục 4: ~20 %).
+random_share = 0.2
+
+# [optimize.sa] Mô phỏng tôi luyện. Dùng ở: optimize/sa.py.
+[optimize.sa]
+# Nhiệt độ đầu (đơn vị fitness, 1.0 = một bộ).
+t0 = 0.3
+# Nhiệt độ cuối.
+t1 = 0.005
+
+# [optimize.fitness] Hàm thích nghi (plan mục 4). Dùng ở: optimize/common.py.
+[optimize.fitness]
+# Thưởng cho phần chiều dài vải chưa dùng (hoà số bộ thì ít vải hơn thắng); < 1 để không vượt 1 bộ.
+unused_length_weight = 0.5
+# Thưởng cho hộp cluster nhỏ (chỉ cluster A / lai).
+cluster_box_weight = 0.4
+
+
+# -------------------------------------------------------------------------------------
+# [data] Sinh dữ liệu train. Dùng ở: scripts/generate_data.py.
+# -------------------------------------------------------------------------------------
+[data]
+# Hai mảnh gần nhau dưới khoảng này trong lời giải tốt nhất coi là cặp ghép tốt (mm).
+pair_touch_mm = 3.0
+# Số ứng viên ghi lại mỗi lần đặt mảnh cho model chấm vị trí.
+candidate_top_k = 6
+
+
+# -------------------------------------------------------------------------------------
+# [ml] Model AI. Dùng ở: ml/predict.py, ml/optuna/tune.py.
+# -------------------------------------------------------------------------------------
+[ml]
+# Độ rộng một lớp góc của model góc (độ).
+angle_bin_deg = 15.0
+# Optuna: phạt mỗi giây chạy (đơn vị n), chỉ để phá hoà.
+time_penalty = 0.001
+# Model chấm vị trí: hệ số thưởng theo xác suất model.
+learned_weight = 50.0
+# Model chấm vị trí: số ứng viên trái nhất được chấm.
+learned_top_k = 6
+
+# [ml.rl] Môi trường RL. Dùng ở: ml/rl/env.py.
+[ml.rl]
+# Số góc rời rạc (k * 360 / n_angles độ).
+n_angles = 8
+# Số loại mảnh tối đa mỗi bộ (giới hạn BTC).
+max_types = 30
+# Cạnh ảnh raster quan sát (ô).
+raster = 16
+# Phạt mỗi bước làm hộp bao phình to.
+grow_penalty = 0.02
+
+
+# -------------------------------------------------------------------------------------
+# [app] Ứng dụng Streamlit. Dùng ở: app/streamlit_app.py.
+# -------------------------------------------------------------------------------------
+[app]
+# Giá vải ước tính (VND / m²), chỉ để hiện tiền vải thừa.
+fabric_price_per_m2 = 60000

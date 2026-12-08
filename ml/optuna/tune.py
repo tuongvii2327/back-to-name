@@ -16,11 +16,12 @@ from pathlib import Path
 
 from nesting_core.bench import listFiles
 from nesting_core.checker import check
+from nesting_core.constants import section
 from nesting_core.output import _formatNumbers
 from nesting_core.preprocess import loadProblem
 from nesting_core.strategies import getStrategy
 
-TIME_PENALTY = 0.001  # n per second, only breaks ties
+TIME_PENALTY = section("ml")["time_penalty"]  # n per second, only breaks ties
 
 
 def sampleOptions(trial, target):

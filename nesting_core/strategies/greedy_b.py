@@ -11,11 +11,12 @@ Options:
             paired pose first (falls back to a normal placement when it does not fit)
 """
 
+from ..constants import section
 from ..engine import Layout
 from .common import fillSets, pieceOrder, timeLeft
 
 STRATEGY_NAME = "greedy_b"
-STRATEGY_VERSION = "004"  # bump when the results of this strategy change
+STRATEGY_VERSION = "005"  # bump when the results of this strategy change
 
 
 def _pairedFill(layout, sequence, deadline, scorer, pair_scores=None):
@@ -64,8 +65,9 @@ def _pairedFill(layout, sequence, deadline, scorer, pair_scores=None):
     return set_id
 
 
-RESTART_KEYS = ("area", "mrr_w", "perimeter", "max_radius")  # piece orders tried by restarts (descending)
-GAP_FILL_STEP_DEG = 15.0  # extra angles tried by gap fill
+_C = section("strategy.greedy_b")
+RESTART_KEYS = tuple(_C["restart_keys"])  # piece orders tried by restarts (descending)
+GAP_FILL_STEP_DEG = _C["gap_fill_step_deg"]  # extra angles tried by gap fill
 
 
 def _orderBy(problem, key):
@@ -118,7 +120,9 @@ def gapFill(layout, deadline, scorer="bottom_left", order=None):
     return added
 
 
-def _optimized(problem, deadline, optimizer, opt_frac, eval_cap_s, seed, scorer, order, bitmap, multires, gap_fill, seeds=None):
+def _optimized(
+    problem, deadline, optimizer, opt_frac, eval_cap_s, seed, scorer, order, bitmap, multires, gap_fill, seeds=None, engine="nfp"
+):
     """GA / SA / GA+SA over (piece order, angle per type) for B; best layout kept (plan section 4)."""
     import time
 
@@ -126,7 +130,11 @@ def _optimized(problem, deadline, optimizer, opt_frac, eval_cap_s, seed, scorer,
 
     t0 = time.perf_counter()
     op = OrderProblem(
-        problem, seed=seed, eval_cap_s=eval_cap_s, layout_opts={"bitmap": bitmap, "multires": multires}, scorer=scorer
+        problem,
+        seed=seed,
+        eval_cap_s=eval_cap_s,
+        layout_opts={"bitmap": bitmap, "multires": multires, "engine": engine},
+        scorer=scorer,
     )
     op.deadline = deadline
     start = list(seeds) if seeds else None  # idea "khởi tạo GA bằng AI"
@@ -136,7 +144,7 @@ def _optimized(problem, deadline, optimizer, opt_frac, eval_cap_s, seed, scorer,
 
     _, genome, evaluated = runOptimizer(optimizer, op, t0 + opt_frac * (deadline - t0), start)
     # final run of the winner with all the remaining time (evaluations were capped)
-    layout = Layout(problem, shapes=op.shapes, nfp_cache=op.nfp_cache, bitmap=bitmap, multires=multires)
+    layout = Layout(problem, engine=engine, shapes=op.shapes, nfp_cache=op.nfp_cache, bitmap=bitmap, multires=multires)
     fillSets(layout, 0, op.sequence(genome), deadline, scorer, op.angles(genome))
     if evaluated is not None and setCount(evaluated) > setCount(layout):
         layout = evaluated  # the final run had less time than the capped evaluation
@@ -153,13 +161,13 @@ def solve(
     pairs=False,
     order=None,
     angles=None,
-    restarts=False,
+    restarts=None,
     gap_fill=False,
     bitmap=False,
     multires=False,
     optimizer="none",
-    opt_frac=0.7,
-    eval_cap_s=20.0,
+    opt_frac=None,
+    eval_cap_s=None,
     seed=0,
     seeds=None,
     pair_scores=None,
@@ -170,9 +178,12 @@ def solve(
 
     from .common import setCount
 
+    opt_frac = _C["opt_frac"] if opt_frac is None else opt_frac
+    restarts = _C["restarts"] if restarts is None else restarts
+    eval_cap_s = _C["eval_cap_s"] if eval_cap_s is None else eval_cap_s
     if optimizer and optimizer != "none":
         return _optimized(
-            problem, deadline, optimizer, opt_frac, eval_cap_s, seed, scorer, order, bitmap, multires, gap_fill, seeds
+            problem, deadline, optimizer, opt_frac, eval_cap_s, seed, scorer, order, bitmap, multires, gap_fill, seeds, engine
         )
     layout = Layout(problem, engine=engine, bitmap=bitmap, multires=multires)
     sequence = pieceOrder(problem, order)

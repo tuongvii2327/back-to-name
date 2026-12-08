@@ -20,19 +20,21 @@ from shapely import affinity
 from shapely.geometry import MultiPolygon
 
 from .checker import GAP
+from .constants import section
 from .engine.nfp import NfpCache
 from .engine.shapes import SCALE, ShapeCache
 
 PAIRING_VERSION = "001"  # bump when pair search or selection changes results
-CONVEXITY_MIN = 0.85
-SELF_ANGLES_DEG = (180.0,)  # same type: b is a copy of a turned half a turn
-CROSS_ANGLES_DEG = (0.0, 90.0, 180.0, 270.0)
-CROSS_TOP_K = 4  # cross pairs only among the K largest polygon types
-CLEARANCE = 1e-6  # mm above the gap required in the exact check
-CLOSING_MM = 0.05  # small closing so the pair hull is one polygon
-SAMPLE_MM = 4.0  # spacing of candidate points along NFP edges
-REFINE_TOP = 3  # coarse winners refined on a finer grid
-REFINE_STEPS = 41  # fine points from a winner to each neighbour (~0.1 mm apart)
+_C = section("pairing")
+CONVEXITY_MIN = _C["convexity_min"]
+SELF_ANGLES_DEG = tuple(_C["self_angles_deg"])  # same type: b is a copy of a turned half a turn
+CROSS_ANGLES_DEG = tuple(_C["cross_angles_deg"])
+CROSS_TOP_K = _C["cross_top_k"]  # cross pairs only among the K largest polygon types
+CLEARANCE = _C["clearance"]  # mm above the gap required in the exact check
+CLOSING_MM = _C["closing_mm"]  # small closing so the pair hull is one polygon
+SAMPLE_MM = _C["sample_mm"]  # spacing of candidate points along NFP edges
+REFINE_TOP = _C["refine_top"]  # coarse winners refined on a finer grid
+REFINE_STEPS = _C["refine_steps"]  # fine points from a winner to each neighbour
 
 
 @dataclass

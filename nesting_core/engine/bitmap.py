@@ -12,8 +12,11 @@ import math
 import numpy as np
 import shapely
 
-CELL_MM = 5.0  # grid step
-CORE_STEP_MM = 10.0  # spacing of core points inside a hull
+from ..constants import section
+
+_C = section("engine.bitmap")
+CELL_MM = _C["cell_mm"]  # grid step
+CORE_STEP_MM = _C["core_step_mm"]  # spacing of core points inside a hull
 
 
 class OccupancyGrid:

@@ -18,13 +18,15 @@ import numpy as np
 from shapely import affinity
 from shapely.geometry import Polygon
 
+from ..constants import section
 from ..preprocess import OFFSET_DISTANCE
 
-SCALE = 10_000  # clipper integer units per mm
-SIMPLIFY_TOL = 0.2  # mm, Douglas-Peucker tolerance for the hull outline
-HULL_MITRE_LIMIT = 2.0  # mitre joins (cut at 2x the offset) contain the round offset with fewer vertices
-CIRCLE_HULL_SIDES = 32  # sides of the polygon that circumscribes a grown circle
-BOUNDS_SAFETY = 1e-5  # mm kept away from the fabric edges
+_C = section("engine.shapes")
+SCALE = _C["scale"]  # clipper integer units per mm
+SIMPLIFY_TOL = _C["simplify_tol"]  # mm, Douglas-Peucker tolerance for the hull outline
+HULL_MITRE_LIMIT = _C["hull_mitre_limit"]  # mitre joins contain the round offset with fewer vertices
+CIRCLE_HULL_SIDES = _C["circle_hull_sides"]  # sides of the polygon that circumscribes a grown circle
+BOUNDS_SAFETY = _C["bounds_safety"]  # mm kept away from the fabric edges
 
 
 @dataclass

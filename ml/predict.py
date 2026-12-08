@@ -16,10 +16,12 @@ from pathlib import Path
 
 import numpy as np
 
+from nesting_core.constants import section
+
 from .features import CANDIDATE_FEATURES, PIECE_FEATURES, SET_FEATURES, candidateFeatures, setFeatures
 
 MODEL_DIR = Path(__file__).resolve().parent / "models"
-ANGLE_BIN_DEG = 15.0
+ANGLE_BIN_DEG = section("ml")["angle_bin_deg"]
 MODEL_NAMES = ("model2_strategy", "model1_order", "model1_angle", "model_pairs", "model_position")
 
 
@@ -101,10 +103,11 @@ def pairScores(models, problem):
 class LearnedScorer:
     """Engine scorer: bottom-left, minus a bonus from the position model for the K leftmost candidates."""
 
-    def __init__(self, models, weight=50.0, top_k=6):
+    def __init__(self, models, weight=None, top_k=None):
         self.item = models.get("model_position")
-        self.weight = weight
-        self.top_k = top_k
+        ml = section("ml")
+        self.weight = ml["learned_weight"] if weight is None else weight
+        self.top_k = ml["learned_top_k"] if top_k is None else top_k
         from nesting_core.engine.scoring import HugScorer
 
         self.hug = HugScorer()

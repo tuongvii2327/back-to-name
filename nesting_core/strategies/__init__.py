@@ -11,6 +11,7 @@ STRATEGY_MODULES = {
     "hybrid": "hybrid",
     "portfolio": "portfolio",
     "ai_select": "ai_select",
+    "best_of": "best_of",
 }
 
 

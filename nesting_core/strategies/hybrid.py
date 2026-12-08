@@ -9,14 +9,16 @@
 
 import time
 
+from ..constants import section
 from ..engine import Layout
 from .common import fillSets, pieceOrder
-from .tiling_a import layoutFromTiling, planTiling, tilingOptions
+from .tiling_a import TURN90, layoutFromTiling, planTiling, tilingOptions
 
 STRATEGY_NAME = "hybrid"
 STRATEGY_VERSION = "003"  # bump when the results of this strategy change
 
-TAIL_BACKOFF = 1.0  # x_floor = end of tiling - TAIL_BACKOFF * cluster width (same for the top edge)
+_C = section("strategy.hybrid")
+TAIL_BACKOFF = _C["tail_backoff"]  # x_floor = end of tiling - TAIL_BACKOFF * cluster width (same for the top edge)
 
 
 def fillTailAndTop(layout, tiling, sequence, deadline, scorer="bottom_left", angles=None, backoff=TAIL_BACKOFF):
@@ -44,7 +46,7 @@ def solve(
     deadline,
     rot180=True,
     stagger=True,
-    turn90=True,
+    turn90=TURN90,
     pairs=False,
     hug=False,
     bitmap=False,
@@ -54,14 +56,15 @@ def solve(
     angles=None,
     backoff=TAIL_BACKOFF,
     optimizer="none",
-    opt_frac=0.4,
+    opt_frac=_C["opt_frac"],
     seed=0,
     seeds=None,
     pair_scores=None,
+    engine="nfp",
 ):
     t0 = time.perf_counter()
     sequence = pieceOrder(problem, order)
-    opts = tilingOptions(rot180, stagger, turn90, pairs, hug, bitmap, multires, pair_scores)
+    opts = tilingOptions(rot180, stagger, turn90, pairs, hug, bitmap, multires, pair_scores, engine)
     tiling, shapes, nfp_cache = planTiling(problem, t0 + opt_frac * (deadline - t0), opts, order, angles, optimizer, seed, seeds)
     if tiling is None:
         base = Layout(problem, shapes=shapes, nfp_cache=nfp_cache, **opts["layout_opts"])

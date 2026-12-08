@@ -21,14 +21,16 @@ try:
 except ImportError:  # the env needs the "ml" dependency group
     gym = None
 
+from nesting_core.constants import section
 from nesting_core.engine import Layout
 from nesting_core.preprocess import loadProblem
 from nesting_core.strategies.tiling_a import bboxScorer
 
-N_ANGLES = 8  # discrete angles: k * 45 deg
-MAX_TYPES = 30  # organizer limit on types per set
-RASTER = 16
-GROW_PENALTY = 0.02
+_RL = section("ml.rl")
+N_ANGLES = _RL["n_angles"]  # discrete angles: k * 45 deg
+MAX_TYPES = _RL["max_types"]  # organizer limit on types per set
+RASTER = _RL["raster"]
+GROW_PENALTY = _RL["grow_penalty"]
 
 
 class ClusterEnv(gym.Env if gym else object):

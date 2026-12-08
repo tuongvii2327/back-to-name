@@ -12,10 +12,12 @@ import time
 import numpy as np
 import pyclipper
 
+from ..constants import section
 from .shapes import BOUNDS_SAFETY, SCALE
 
-X_FLOOR_MARGIN = 2.0  # mm; placed hulls ending this far left of x_floor are skipped in the NFP union
-MAX_VERIFY = 30  # candidates checked exactly per angle before giving up
+_C = section("engine.nfp")
+X_FLOOR_MARGIN = _C["floor_margin_mm"]  # mm; placed hulls this far before x_floor / y_floor are skipped
+MAX_VERIFY = _C["max_verify"]  # candidates checked exactly per angle before giving up
 
 
 class NfpCache:

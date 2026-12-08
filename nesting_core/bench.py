@@ -5,7 +5,16 @@
 
 Every row records engine_version, strategy, strategy_version, git_commit, the options and
 the checker result. The CSV name gets the version codes appended:
-results/bench/greedy_b.csv -> results/bench/greedy_b_e002_s001.csv (unless --no-version-suffix).
+results/bench/greedy_b.csv -> results/bench/greedy_b_e003_s005.csv (unless --no-version-suffix).
+
+Combinations of the table (docs/ma-to-hop.md):
+
+    uv run python -m nesting_core.bench data/raw/train --code NhmprXboT --workers 4      # one combination
+    uv run python -m nesting_core.bench data/raw/train --codes jobs/job_01.txt --workers 4  # many, one after another
+    uv run python -m nesting_core.bench data/raw/train --switches                        # [switches] of constants.toml
+
+Combination runs write results/combos/<code>_e<engine>_s<strategy>.csv, one row as soon as each file
+is done; a run that is stopped and started again skips the files already in the CSV.
 """
 
 import argparse
@@ -17,6 +26,8 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
 from .checker import check
+from .combo import codeFromSwitches
+from .constants import section, switches
 from .engine import ENGINE_VERSION
 from .output import _formatNumbers
 from .preprocess import loadProblem
@@ -100,23 +111,109 @@ def listFiles(path, limit, shard="0/1", files_list=None):
     return files[shard_i::shard_n]
 
 
+COMBO_DIR = Path(__file__).resolve().parents[1] / "results" / "combos"
+
+
+def strategyVersions(name, options):
+    """'name:version' of a strategy, with its members for best_of (e.g. best_of:001[greedy_b:005+hybrid:003])."""
+    version = f"{name}:{getStrategy(name).STRATEGY_VERSION}"
+    if name == "best_of":
+        inner = "+".join(f"{m}:{getStrategy(m).STRATEGY_VERSION}" for m, _ in options["members"])
+        version += f"[{inner}]"
+    return version
+
+
+def doneFiles(path):
+    if not path.exists():
+        return set()
+    with open(path, newline="", encoding="utf-8") as handle:
+        return {row["file"] for row in csv.DictReader(handle)}
+
+
+def runBatch(files, strategy_name, options, time_limit, workers, run_info, out=None):
+    """Run every file; rows are appended to `out` as soon as they finish (files already in it are skipped)."""
+    done = doneFiles(out) if out else set()
+    todo = [f for f in files if Path(f).name not in done]
+    print(f"run: {len(todo)} files to run ({len(done)} already in {out})", run_info, flush=True)
+    rows = []
+    if out:
+        out.parent.mkdir(parents=True, exist_ok=True)
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        futures = [pool.submit(runOne, f, strategy_name, time_limit, options) for f in todo]
+        for fut in as_completed(futures):
+            row = {**run_info, **fut.result()}
+            rows.append(row)
+            print(" ".join(f"{k}={row[k]}" for k in ("file", "valid", "n", "n_max", "time_s")), row["first_error"], flush=True)
+            if out:
+                new = not out.exists()
+                with open(out, "a", newline="", encoding="utf-8") as handle:
+                    writer = csv.DictWriter(handle, fieldnames=list(row))
+                    if new:
+                        writer.writeheader()
+                    writer.writerow(row)
+    return rows
+
+
+def runCode(code, files, time_override, workers, tag="", out_dir=COMBO_DIR):
+    from .solve import switchConfig
+
+    config = switchConfig(code)
+    name, options = config["strategy"], config["options"]
+    time_limit = time_override or config["time_limit"]
+    version = getStrategy(name).STRATEGY_VERSION
+    run_info = {
+        "combo": code,
+        "engine_version": ENGINE_VERSION,
+        "strategy": name,
+        "strategy_version": strategyVersions(name, options),
+        "git_commit": gitCommit(),
+        "run_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "options": json.dumps(options, sort_keys=True),
+        "tag": tag,
+        "time_limit": time_limit,
+        "workers": workers,
+    }
+    out = Path(out_dir) / f"{code}_e{ENGINE_VERSION}_s{version}.csv"
+    return runBatch(files, name, options, time_limit, workers, run_info, out)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("path", type=Path)
     parser.add_argument("--strategy", default="greedy_b")
     parser.add_argument("--opt", action="append", help="strategy option key=value (repeat or comma-separate)")
+    parser.add_argument("--code", default=None, help="9-letter combination code (docs/ma-to-hop.md)")
+    parser.add_argument("--codes", type=Path, default=None, help="text file with combination codes, run one after another")
+    parser.add_argument("--switches", action="store_true", help="run the [switches] of constants.toml")
+    parser.add_argument("--out-dir", type=Path, default=COMBO_DIR, help="CSV folder of combination runs")
     parser.add_argument("--limit", type=int, default=0, help="first N files (0 = all)")
     parser.add_argument("--files", default=None, help="text file with file names to run")
-    parser.add_argument("--time", type=float, default=100.0)
+    parser.add_argument("--time", type=float, default=None, help="time limit per file (default: constants.toml)")
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--shard", default="0/1", help="i/n: every n-th file starting at i (for CI)")
     parser.add_argument("--csv", type=Path, default=None)
     parser.add_argument("--tag", default="", help="free label stored in the CSV (e.g. which ideas are on)")
     parser.add_argument("--no-version-suffix", action="store_true")
     args = parser.parse_args(argv)
+    files = listFiles(args.path, args.limit, args.shard, args.files)
+    codes = []
+    if args.codes:
+        codes = [c.strip() for c in args.codes.read_text(encoding="utf-8").split() if c.strip()]
+    elif args.code:
+        codes = [args.code]
+    elif args.switches:
+        code = codeFromSwitches(switches())
+        if code is None:
+            parser.error("[switches] turn on 0 or more than 2 strategy items: not a combination of the table")
+        codes = [code]
+    if codes:
+        rows = []
+        for code in codes:
+            rows += runCode(code, files, args.time, args.workers, args.tag, args.out_dir)
+        return rows
     options = parseOptions(args.opt)
     strategy = getStrategy(args.strategy)
-    files = listFiles(args.path, args.limit, args.shard, args.files)
+    time_limit = args.time or section("run")["time_limit_s"]
     run_info = {
         "engine_version": ENGINE_VERSION,
         "strategy": strategy.STRATEGY_NAME,
@@ -125,27 +222,16 @@ def main(argv=None):
         "run_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "options": json.dumps(options, sort_keys=True),
         "tag": args.tag,
-        "time_limit": args.time,
+        "time_limit": time_limit,
         "workers": args.workers,
     }
-    print("run:", run_info, flush=True)
-    rows = []
-    with ProcessPoolExecutor(max_workers=args.workers) as pool:
-        futures = [pool.submit(runOne, f, args.strategy, args.time, options) for f in files]
-        for fut in as_completed(futures):
-            row = {**run_info, **fut.result()}
-            rows.append(row)
-            print(" ".join(f"{k}={row[k]}" for k in ("file", "valid", "n", "n_max", "time_s")), row["first_error"], flush=True)
-    if args.csv and rows:
-        rows.sort(key=lambda r: r["file"])
+    out = None
+    if args.csv:
         out = args.csv
         if not args.no_version_suffix:
             out = out.with_name(f"{out.stem}_e{ENGINE_VERSION}_s{strategy.STRATEGY_VERSION}{out.suffix}")
-        out.parent.mkdir(parents=True, exist_ok=True)
-        with open(out, "w", newline="", encoding="utf-8") as handle:
-            writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
-            writer.writeheader()
-            writer.writerows(rows)
+    rows = runBatch(files, args.strategy, options, time_limit, args.workers, run_info, out)
+    if out:
         print("wrote", out)
     return rows
 
