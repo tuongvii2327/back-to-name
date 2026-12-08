@@ -15,7 +15,9 @@ import streamlit as st
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from app.render import layoutDxf, layoutSvg  # noqa: E402
+import threading  # noqa: E402
+
+from app.render import interactiveSvg, layoutDxf, pieceBounds  # noqa: E402
 from nesting_core.check import check  # noqa: E402
 from nesting_core.output import _formatNumbers  # noqa: E402
 from nesting_core.preprocess import loadProblem  # noqa: E402
@@ -38,7 +40,38 @@ st.info(
     "trước khi xuất; mọi kết quả đều qua bộ kiểm tra hình học trước khi tải về."
 )
 
-tab_run, tab_bench = st.tabs(["Chạy solver", "Dashboard benchmark"])
+
+def runWithProgress(data, strategy, options, seconds):
+    """Run the solver in a thread and show a live progress bar (elapsed / time limit)."""
+    problem = loadProblem(json.loads(json.dumps(data)))
+    box = {}
+
+    def work():
+        t0 = time.perf_counter()
+        box["layout"] = getStrategy(strategy).solve(problem, t0 + seconds, **options)
+        box["elapsed"] = time.perf_counter() - t0
+
+    thread = threading.Thread(target=work, daemon=True)
+    bar = st.progress(0.0, text=f"Đang xếp ({strategy}, tối đa {seconds} s)…")
+    t0 = time.perf_counter()
+    thread.start()
+    while thread.is_alive():
+        el = time.perf_counter() - t0
+        bar.progress(min(el / seconds, 1.0), text=f"Đang xếp ({strategy}): {el:.0f} / {seconds} s")
+        time.sleep(0.25)
+    bar.empty()
+    layout = box["layout"]
+    return {
+        "data": data,
+        "solution": {"placements": _formatNumbers(layout.toPlacements())},
+        "elapsed": box["elapsed"],
+        "n_max": problem.n_max,
+        "strategy": strategy,
+        "winner": layout.stats.get("winner"),
+    }
+
+
+tab_run, tab_compare, tab_bench = st.tabs(["Chạy solver", "So sánh hai lời giải", "Dashboard benchmark"])
 
 with tab_run:
     left, right = st.columns([1, 3])
@@ -67,19 +100,7 @@ with tab_run:
         data = json.loads((TRAIN_DIR / sample).read_text(encoding="utf-8"))
 
     if run and data is not None:
-        problem = loadProblem(json.loads(json.dumps(data)))
-        with st.spinner(f"Đang xếp ({strategy}, tối đa {seconds} s)…"):
-            t0 = time.perf_counter()
-            layout = getStrategy(strategy).solve(problem, t0 + seconds, **options)
-            elapsed = time.perf_counter() - t0
-        st.session_state["result"] = {
-            "data": data,
-            "solution": {"placements": _formatNumbers(layout.toPlacements())},
-            "elapsed": elapsed,
-            "n_max": problem.n_max,
-            "strategy": strategy,
-            "winner": layout.stats.get("winner"),
-        }
+        st.session_state["result"] = runWithProgress(data, strategy, options, seconds)
 
     result = st.session_state.get("result")
     with right:
@@ -104,15 +125,71 @@ with tab_run:
             )
             if report["valid"]:
                 st.success("Hợp lệ theo checker nội bộ")
+            highlight, focus = (), None
+            if report["valid"]:
+                pass
             else:
-                st.error(f"{len(report['errors'])} lỗi checker")
-                st.dataframe(pd.DataFrame(report["errors"][:200]))
-            st.components.v1.html(layoutSvg(data, solution), height=360, scrolling=True)
+                st.error(f"{len(report['errors'])} lỗi checker — chọn một lỗi để zoom tới cặp mảnh vi phạm")
+                errs = report["errors"][:200]
+                labels = [
+                    f"{i}: {e['type']} · bộ {e.get('set_id')} · mảnh {e.get('piece_index')}"
+                    + (f" ↔ {e['other_index']}" if "other_index" in e else "")
+                    for i, e in enumerate(errs)
+                ]
+                pick = st.selectbox("Lỗi", ["(không)"] + labels)
+                st.dataframe(pd.DataFrame(errs))
+                if pick != "(không)":
+                    e = errs[int(pick.split(":")[0])]
+                    idx = [i for i in (e.get("piece_index"), e.get("other_index")) if isinstance(i, int)]
+                    idx = [i for i in idx if 0 <= i < len(solution["placements"])]
+                    if idx:
+                        boxes = [pieceBounds(data, solution["placements"][i]) for i in idx]
+                        highlight = idx
+                        focus = (
+                            min(b[0] for b in boxes),
+                            min(b[1] for b in boxes),
+                            max(b[2] for b in boxes),
+                            max(b[3] for b in boxes),
+                        )
+            st.components.v1.html(interactiveSvg(data, solution, highlight, focus), height=420)
             d1, d2 = st.columns(2)
             d1.download_button(
                 "Tải JSON nộp", json.dumps(solution), "output.json", "application/json", disabled=not report["valid"]
             )
             d2.download_button("Tải DXF cho xưởng", layoutDxf(data, solution), "layout.dxf", "application/dxf")
+
+with tab_compare:
+    st.write("Chạy hai cấu hình trên cùng một đề (ví dụ: không AI và có AI, A và B, bật / tắt một ý 💡).")
+    src = st.selectbox("File đề", ["(không)"] + sorted(p.name for p in TRAIN_DIR.glob("set_*.json"))[:200], key="cmp_file")
+    cols = st.columns(2)
+    configs = []
+    for k, col in enumerate(cols):
+        with col:
+            name = st.selectbox(
+                f"Chiến lược {k + 1}", sorted(STRATEGY_MODULES), key=f"cmp_s{k}", index=sorted(STRATEGY_MODULES).index("greedy_b")
+            )
+            raw = st.text_input(f"Tuỳ chọn {k + 1} (JSON)", "{}", key=f"cmp_o{k}")
+            configs.append((name, raw))
+    cmp_seconds = st.slider("Giới hạn thời gian mỗi cấu hình (s)", 5, 110, 20, key="cmp_t")
+    if st.button("Chạy so sánh") and src != "(không)":
+        cmp_data = json.loads((TRAIN_DIR / src).read_text(encoding="utf-8"))
+        outs = []
+        for name, raw in configs:
+            try:
+                opts = json.loads(raw)
+            except json.JSONDecodeError:
+                opts = {}
+            outs.append(runWithProgress(cmp_data, name, opts, cmp_seconds))
+        st.session_state["compare"] = outs
+    for col, out in zip(st.columns(2), st.session_state.get("compare", []), strict=False):
+        with col:
+            rep = check(out["data"], out["solution"])
+            st.metric(f"{out['strategy']}: số bộ n", rep["n"], help=f"n_max = {out['n_max']}")
+            st.caption(
+                f"Dùng vải {rep['utilization']:.1%} · {out['elapsed']:.1f} s · "
+                + ("hợp lệ" if rep["valid"] else f"{len(rep['errors'])} lỗi")
+            )
+            st.components.v1.html(interactiveSvg(out["data"], out["solution"], height_px=260), height=300)
 
 with tab_bench:
     if RESULTS_CSV.exists():
