@@ -4,7 +4,7 @@ Both optimizers share Genome / ClusterProblem from .common and return the best G
 with its Tiling. The NFP cache is shared between all evaluations.
 """
 
-from .common import ClusterProblem, Genome
+from .common import ClusterProblem, Genome, OrderProblem
 from .ga import runGa
 from .sa import runSa
 
@@ -29,4 +29,4 @@ def runOptimizer(name, problem, deadline, start=None):
     raise KeyError(f"unknown optimizer {name!r}")
 
 
-__all__ = ["ClusterProblem", "Genome", "OPTIMIZERS", "runGa", "runOptimizer", "runSa"]
+__all__ = ["ClusterProblem", "Genome", "OrderProblem", "OPTIMIZERS", "runGa", "runOptimizer", "runSa"]

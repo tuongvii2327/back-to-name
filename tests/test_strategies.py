@@ -103,3 +103,17 @@ def test_cluster_nfp_lattice_keeps_gap():
     cluster, shapes, cache = buildCluster(problem, [0, 0, 1, 2, 2, 3], shapes=base.shapes, nfp_cache=base.nfp_cache)
     tiling = latticeFor(shapes, cache, cluster, problem.L, problem.W, (0.0, 0.5))
     assert tiling is not None and tiling.dx > 0 and tiling.dy > 0
+
+
+@pytest.mark.parametrize("optimizer", ["sa", "ga", "ga_sa"])
+def test_greedy_b_optimizer_valid(optimizer):
+    _, report = runStrategy("greedy_b", SMALL, seconds=4.0, optimizer=optimizer, eval_cap_s=0.5)
+    assert report["valid"], report["errors"][:3]
+    assert report["n"] >= 2
+
+
+def test_long_config_loads():
+    from nesting_core.solve import LONG_CONFIG, loadConfig
+
+    cfg = loadConfig(LONG_CONFIG)
+    assert cfg["time_limit"] >= 300 and cfg["strategy"] == "portfolio"
