@@ -29,4 +29,11 @@ thời gian chạy không phải tiêu chí.
 | strip bước 90°, 3600 s | **0,8439** |
 | ghép cặp / lấp khe / nới 0,5 mm / xoay tự do / dải dọc | 0,824–0,839 |
 | tốt nhất từng file qua mọi run | 0,849 |
-| chain (khởi động ấm) | đang đo |
+| chain (sparrow CLI khởi động ấm) 300 / 1200 / 3600 s | ~0,83 / 0,8390 / 0,8390 |
+
+## Kết luận (2026-12-09)
+
+- Mọi hướng đã thử (thời gian tới 1 giờ, seed, góc 45/90/180/tự do, dải dọc, ghép cặp, lấp khe NFP, nới 0,5 mm,
+  khởi động ấm từng bộ) đều dừng ở 171–174 bộ / 205. Nén lặp lại từ cùng bố cục hội tụ ngay (vd. 6164 → 6161 mm).
+- **Chốt top 5** ở `configs/top5_strip.json` (tốt nhất 0,8439; tốt nhất từng file 0,849). Chưa thuật toán nào thay được.
+- `chain` có ích khi cần nhanh: 300 s đã gần bằng strip 1200 s.
