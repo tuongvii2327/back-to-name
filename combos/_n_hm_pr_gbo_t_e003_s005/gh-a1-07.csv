@@ -1,0 +1,2 @@
+combo,engine_version,strategy,strategy_version,git_commit,run_at,options,tag,time_limit,workers,host,cpu_count,file,valid,n,n_layout,n_max,WA,util,time_s,place_ms,errors,first_error
+NHmPrGboT,003,greedy_b,greedy_b:005,3d80794,2026-12-08 11:06:11,"{""bitmap"": false, ""engine"": ""nfp"", ""gap_fill"": false, ""multires"": false, ""optimizer"": ""ga"", ""pairs"": false, ""scorer"": ""hug""}",,100.0,1,gh-a1-07,4,set_000026.json,True,26,26,33,2103862.8484,0.7662,78.95,150.1,0,
