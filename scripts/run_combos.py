@@ -199,7 +199,10 @@ def main(argv=None):
             if queue:
                 queue.stage()
                 queue.heartbeat()
-            sync.push(args.sync_dir, f"{tag}: {message}")
+            if queue:
+                sync.pushOwn(args.sync_dir, args.runner, f"{tag}: {message}")
+            else:
+                sync.push(args.sync_dir, f"{tag}: {message}")
         except Exception as exc:
             print(f"sync: {message} failed, will retry ({exc})", flush=True)
 

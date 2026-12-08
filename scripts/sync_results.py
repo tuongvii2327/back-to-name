@@ -15,6 +15,7 @@ Two runners must never use the same runner name (they would write the same files
 """
 
 import os
+import random
 import subprocess
 import sys
 import time
@@ -22,7 +23,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BRANCH = "results"
-PUSH_TRIES = 8
+PUSH_TRIES = 25
 
 
 def _git(args, cwd=None, check=True):
@@ -149,16 +150,82 @@ def _push(path, message):
             return False
     if not _aheadOfRemote(path):
         return True  # nothing new here (commits made by pull() count as new: they go out now)
-    for k in range(PUSH_TRIES):
-        # every runner writes only its own files: a failed pull is a race or a network error, retry
-        if not _rebaseOnRemote(path):
-            time.sleep(2 + 3 * k)
-            continue
+    if not _rebaseOnRemote(path):
+        time.sleep(2)
+    for _ in range(PUSH_TRIES):
         if _git(["push", "-q", "origin", f"HEAD:{BRANCH}"], cwd=path, check=False).returncode == 0:
             return True
-        time.sleep(2 + 3 * k)
+        # rejected: another runner pushed first. Every runner writes only its own files, so fetch +
+        # rebase is always clean; do it at once (a slow machine that waits only falls further behind)
+        time.sleep(random.uniform(0.0, 1.5))
+        if _git(["fetch", "-q", "origin", BRANCH], cwd=path, check=False).returncode != 0:
+            time.sleep(3)
+            continue
+        if _git(["rebase", "-q", "--autostash", "FETCH_HEAD"], cwd=path, check=False).returncode != 0:
+            _git(["rebase", "--abort"], cwd=path, check=False)
+            time.sleep(2)
     print("sync: push failed, results stay local and go out with the next push", flush=True)
     return False
+
+
+def ownPaths(runner):
+    """Pathspecs of the files one queue runner writes (and nobody else does)."""
+    return [f":(glob)claims/*/{runner}.json", f":(glob)combos/*/{runner}.csv"]
+
+
+def pushOwn(path, runner, message="results"):
+    """Queue runners: put THIS runner's files on top of the newest remote branch and push, without a rebase
+    or a checkout (git plumbing on a temporary index), so one try takes only the network round trips and a
+    slow machine still wins its turn when many runners push. Never raises; False = try again later."""
+    try:
+        return _pushOwn(Path(path), runner, message)
+    except (subprocess.CalledProcessError, OSError) as exc:
+        print(f"sync: push error, will retry ({exc})", flush=True)
+        return False
+
+
+def _pushOwn(path, runner, message):
+    index = path / ".git" / f"index-{runner}"
+    env = dict(os.environ, GIT_INDEX_FILE=str(index))
+    ident = ["-c", f"user.name={os.environ.get('RESULTS_USER', 'combo-runner')}"]
+    ident += ["-c", f"user.email={os.environ.get('RESULTS_EMAIL', 'combo-runner@users.noreply.github.com')}"]
+    for _ in range(PUSH_TRIES):
+        has_remote = _remoteHasBranch(path)
+        if has_remote and _git(["fetch", "-q", "origin", BRANCH], cwd=path, check=False).returncode != 0:
+            time.sleep(3)
+            continue
+        base = ["FETCH_HEAD"] if has_remote else []
+        run = lambda args: subprocess.run(["git", *args], cwd=path, capture_output=True, text=True, env=env)  # noqa: E731
+        if base:
+            run(["read-tree", "FETCH_HEAD"])
+        else:
+            index.unlink(missing_ok=True)
+        run(["add", "-A", "--", *ownPaths(runner)])
+        tree = run(["write-tree"]).stdout.strip()
+        if base and tree == _git(["rev-parse", "FETCH_HEAD^{tree}"], cwd=path).stdout.strip():
+            return True  # nothing of ours is new
+        parents = ["-p", "FETCH_HEAD"] if base else []
+        commit = _git([*ident, "commit-tree", tree, *parents, "-m", message], cwd=path).stdout.strip()
+        if _git(["push", "-q", "origin", f"{commit}:refs/heads/{BRANCH}"], cwd=path, check=False).returncode == 0:
+            return True
+        time.sleep(random.uniform(0.0, 1.0))  # another runner pushed first: take the new branch and go again
+    print("sync: push failed, results stay local and go out with the next push", flush=True)
+    return False
+
+
+def pullView(path):
+    """Queue runners: make the clone show the newest remote branch (other runners' claims and rows).
+    This runner's own rows live in its staging folder and are copied back before each push. Never raises."""
+    try:
+        path = Path(path)
+        if not _remoteHasBranch(path) or _git(["fetch", "-q", "origin", BRANCH], cwd=path, check=False).returncode:
+            return path
+        _repair(path)
+        if _git(["reset", "-q", "--hard", "FETCH_HEAD"], cwd=path, check=False).returncode != 0:
+            _git(["checkout", "-q", "-B", BRANCH, "FETCH_HEAD"], cwd=path, check=False)
+    except (subprocess.CalledProcessError, OSError) as exc:
+        print(f"sync: pull error, will retry ({exc})", flush=True)
+    return Path(path)
 
 
 def main(argv=None):

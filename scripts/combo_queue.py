@@ -126,7 +126,7 @@ class ComboQueue:
 
     def pull(self, force=False):
         if force or time.time() - self._pulled > PULL_EVERY_S:
-            sync_results.pull(self.repo)
+            sync_results.pullView(self.repo)
             self._pulled = time.time()
 
     def isFree(self, code, now):
@@ -148,7 +148,7 @@ class ComboQueue:
                 return None
             self.mine[code] = now
             self.writeClaim(code)
-            sync_results.push(self.repo, f"{self.runner}: claim {code}")
+            sync_results.pushOwn(self.repo, self.runner, f"{self.runner}: claim {code}")
             self.pull(force=True)
             if self.owner(code) == self.runner:
                 # a runner that claimed at the same moment may not have pushed yet: look once more
@@ -158,7 +158,7 @@ class ComboQueue:
                 return code
             del self.mine[code]  # someone claimed it first
             self.dropClaim(code)
-            sync_results.push(self.repo, f"{self.runner}: give up {code}")
+            sync_results.pushOwn(self.repo, self.runner, f"{self.runner}: give up {code}")
             tried.add(code)
         return None
 
@@ -186,6 +186,8 @@ class ComboQueue:
             self.writeClaim(code, done=True)
         else:
             self.dropClaim(code)
+        # publish at once: the next pullView would otherwise bring the old claim back
+        sync_results.pushOwn(self.repo, self.runner, f"{self.runner}: {'done' if not self.todoFiles(code) else 'release'} {code}")
 
     def remaining(self):
         return [c for c in self.codes if not self.isFinished(c)]
