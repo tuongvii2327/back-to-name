@@ -99,6 +99,7 @@ def runOne(path, strategy_name, time_limit, options):
         "n": report["n"],
         "n_layout": setCount(layout),
         "n_max": problem.n_max,
+        "WA": round(report["WA"], 4),
         "util": round(report["utilization"], 4),
         "time_s": round(elapsed, 2),
         "place_ms": round(elapsed / calls * 1000, 1),
@@ -137,31 +138,85 @@ def doneFiles(path):
         return {row["file"] for row in csv.DictReader(handle)}
 
 
-def runBatch(files, strategy_name, options, time_limit, workers, run_info, out=None):
-    """Run every file; rows are appended to `out` as soon as they finish (files already in it are skipped)."""
+def _appendRow(out, row):
+    new = not out.exists()
+    with open(out, "a", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(row))
+        if new:
+            writer.writeheader()
+        writer.writerow(row)
+
+
+def summarize(out):
+    """Totals over every file of one result CSV: n, n_max, WA (sums), invalid files, time."""
+    with open(out, newline="", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    if not rows:
+        return None
+    first = rows[0]
+    return {
+        "combo": first.get("combo", ""),
+        "strategy": first["strategy"],
+        "strategy_version": first["strategy_version"],
+        "engine_version": first["engine_version"],
+        "git_commit": first["git_commit"],
+        "host": first.get("host", ""),
+        "time_limit": first["time_limit"],
+        "files": len(rows),
+        "invalid": sum(r["valid"] != "True" for r in rows),
+        "n_total": sum(int(r["n"]) for r in rows),
+        "n_max_total": sum(int(r["n_max"]) for r in rows),
+        "WA_total": round(sum(float(r["WA"]) for r in rows), 4),
+        "time_total_s": round(sum(float(r["time_s"]) for r in rows), 1),
+        "time_max_s": max(float(r["time_s"]) for r in rows),
+    }
+
+
+def runBatch(files, strategy_name, options, time_limit, workers, run_info, out=None, stop_after=None):
+    """Run every file; rows are appended to `out` as soon as they finish (files already in it are skipped).
+
+    workers = 1: files one after another in this process (fair timing; the strategy may start its own
+    processes). stop_after: no new file is started after this many seconds (resume later from `out`).
+    """
+    started = time.perf_counter()
     done = doneFiles(out) if out else set()
     todo = [f for f in files if Path(f).name not in done]
     print(f"run: {len(todo)} files to run ({len(done)} already in {out})", run_info, flush=True)
     rows = []
     if out:
         out.parent.mkdir(parents=True, exist_ok=True)
-    with ProcessPoolExecutor(max_workers=workers) as pool:
-        futures = [pool.submit(runOne, f, strategy_name, time_limit, options) for f in todo]
-        for fut in as_completed(futures):
-            row = {**run_info, **fut.result()}
-            rows.append(row)
-            print(" ".join(f"{k}={row[k]}" for k in ("file", "valid", "n", "n_max", "time_s")), row["first_error"], flush=True)
-            if out:
-                new = not out.exists()
-                with open(out, "a", newline="", encoding="utf-8") as handle:
-                    writer = csv.DictWriter(handle, fieldnames=list(row))
-                    if new:
-                        writer.writeheader()
-                    writer.writerow(row)
+
+    def record(result):
+        row = {**run_info, **result}
+        rows.append(row)
+        print(" ".join(f"{k}={row[k]}" for k in ("file", "valid", "n", "n_max", "WA", "time_s")), row["first_error"], flush=True)
+        if out:
+            _appendRow(out, row)
+
+    def stopping():
+        return stop_after is not None and time.perf_counter() - started > stop_after
+
+    if workers <= 1:
+        for f in todo:
+            if stopping():
+                print("stop: time budget used, run again to continue", flush=True)
+                break
+            record(runOne(f, strategy_name, time_limit, options))
+    else:
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            for fut in as_completed([pool.submit(runOne, f, strategy_name, time_limit, options) for f in todo]):
+                record(fut.result())
+    if out and out.exists():
+        total = summarize(out)
+        print(
+            f"total {out.name}: files={total['files']} invalid={total['invalid']} n={total['n_total']} "
+            f"n_max={total['n_max_total']} WA={total['WA_total']}",
+            flush=True,
+        )
     return rows
 
 
-def runCode(code, files, time_override, workers, tag="", out_dir=COMBO_DIR):
+def runCode(code, files, time_override, workers, tag="", out_dir=COMBO_DIR, stop_after=None):
     from .solve import switchConfig
 
     config = switchConfig(code)
@@ -182,7 +237,7 @@ def runCode(code, files, time_override, workers, tag="", out_dir=COMBO_DIR):
         **hostInfo(),
     }
     out = Path(out_dir) / f"{code}_e{ENGINE_VERSION}_s{version}.csv"
-    return runBatch(files, name, options, time_limit, workers, run_info, out)
+    return runBatch(files, name, options, time_limit, workers, run_info, out, stop_after)
 
 
 def main(argv=None):
@@ -197,7 +252,8 @@ def main(argv=None):
     parser.add_argument("--limit", type=int, default=0, help="first N files (0 = all)")
     parser.add_argument("--files", default=None, help="text file with file names to run")
     parser.add_argument("--time", type=float, default=None, help="time limit per file (default: constants.toml)")
-    parser.add_argument("--workers", type=int, default=1)
+    parser.add_argument("--workers", type=int, default=1, help="files at once (1 = one after another)")
+    parser.add_argument("--stop-after", type=float, default=None, help="start no new file after this many seconds")
     parser.add_argument("--shard", default="0/1", help="i/n: every n-th file starting at i (for CI)")
     parser.add_argument("--csv", type=Path, default=None)
     parser.add_argument("--tag", default="", help="free label stored in the CSV (e.g. which ideas are on)")
@@ -217,7 +273,7 @@ def main(argv=None):
     if codes:
         rows = []
         for code in codes:
-            rows += runCode(code, files, args.time, args.workers, args.tag, args.out_dir)
+            rows += runCode(code, files, args.time, args.workers, args.tag, args.out_dir, args.stop_after)
         return rows
     options = parseOptions(args.opt)
     strategy = getStrategy(args.strategy)
@@ -239,7 +295,7 @@ def main(argv=None):
         out = args.csv
         if not args.no_version_suffix:
             out = out.with_name(f"{out.stem}_e{ENGINE_VERSION}_s{strategy.STRATEGY_VERSION}{out.suffix}")
-    rows = runBatch(files, args.strategy, options, time_limit, args.workers, run_info, out)
+    rows = runBatch(files, args.strategy, options, time_limit, args.workers, run_info, out, args.stop_after)
     if out:
         print("wrote", out)
     return rows

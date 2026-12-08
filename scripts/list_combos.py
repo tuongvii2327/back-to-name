@@ -4,7 +4,7 @@
     uv run python scripts/list_combos.py --jobs jobs/kaggle --groups 30 --engines N
     uv run python scripts/list_combos.py --jobs jobs/gh --groups 20 --skip-file jobs/kaggle/all.txt
 
-Job files hold one code per line (for `nesting_core.bench --codes`). Codes are spread so every group
+Job files hold one code per line (for `scripts/run_combos.py --codes`). Codes are spread so every group
 gets about the same estimated CPU time (longest first, always into the lightest group).
 """
 
@@ -113,16 +113,22 @@ def writeDoc(codes, same):
 
 
 def writeJobs(codes, folder, groups):
-    """Greedy balance: longest estimated codes first, each into the group with the least time."""
+    """Greedy balance on core-seconds: heaviest codes first, each into the group with the least load."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from run_combos import slotsFor
+
+    def cost(code):  # core-seconds per file
+        return estimateSeconds(code) * slotsFor(code)
+
     folder.mkdir(parents=True, exist_ok=True)
     loads = [[0.0, []] for _ in range(groups)]
-    for code in sorted(codes, key=lambda c: -estimateSeconds(c)):
+    for code in sorted(codes, key=lambda c: -cost(c)):
         target = min(loads, key=lambda g: g[0])
-        target[0] += estimateSeconds(code)
+        target[0] += cost(code)
         target[1].append(code)
     for k, (load, items) in enumerate(loads, start=1):
         (folder / f"job_{k:02d}.txt").write_text("\n".join(items) + "\n", encoding="utf-8")
-        print(f"job_{k:02d}: {len(items)} codes, ~{load:.0f} s per file")
+        print(f"job_{k:02d}: {len(items)} codes, ~{load * 1000 / 3600:.0f} core-hours for 1000 files")
     (folder / "all.txt").write_text("\n".join(codes) + "\n", encoding="utf-8")
 
 
