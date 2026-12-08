@@ -15,6 +15,8 @@ Options:
     angle_step   e.g. 90 -> angles 0, 90, 180, 270 (overrides angles)
     fill_frac    share of the time for filling the holes with one more set (our NFP engine, many angles;
                  default 0: on hard9 it never added a set and ran past the deadline)
+    prebuffer    grow outlines by half the gap and let sparrow pack with no separation (pieces may touch
+                 the fabric edge)
     pairs        pre-join pieces into near-convex pairs (nesting_core.pairing) and pack the pairs as items
     early_stop   let sparrow stop before its time is up (default False: use all of it)
     transpose    pack along the 1500 mm side (strip L high) instead of along the 6000 mm side
@@ -32,8 +34,9 @@ from .common import setCount
 from .portfolio import _rawJson, layoutFromPoses
 
 STRATEGY_NAME = "strip"
-STRATEGY_VERSION = "006"  # bump when the results of this strategy change
+STRATEGY_VERSION = "007"  # bump when the results of this strategy change
 
+HALF_GAP_MM = GAP / 2 + 3e-4  # prebuffer: outlines grown by this, sparrow separation 0
 SEPARATION_MM = GAP + 5e-4  # sparrow's minimum distance between items: a little more than the 1 mm gap
 CIRCLE_SIDES = 64
 MIN_TRY_S = 5
@@ -51,7 +54,7 @@ def _shape(piece):
     return [(float(x), float(y)) for x, y in list(piece.poly.exterior.coords)[:-1]]
 
 
-def makeUnits(problem, pairs=False):
+def makeUnits(problem, pairs=False, prebuffer=False):
     """Items given to sparrow, per set: [(outline, count per set, members)], members = [(type, d_theta, offset)].
     pairs=True: the pre-joined pairs of nesting_core.pairing (near-convex super pieces) become one item each;
     their outline is the pair's collision hull shrunk back by the offset distance (it still holds both pieces)."""
@@ -75,11 +78,29 @@ def makeUnits(problem, pairs=False):
     for t, piece in enumerate(problem.types):
         if left[t]:
             units.append((_shape(piece), left[t], [(t, 0.0, (0.0, 0.0))]))
+    if prebuffer:  # grow every outline by half the gap: then sparrow needs no separation at all
+        from shapely.geometry import Polygon
+
+        grown = []
+        for outline, count, members in units:
+            poly = Polygon(outline).buffer(HALF_GAP_MM, join_style="mitre", mitre_limit=2.0)
+            grown.append(([(float(x), float(y)) for x, y in list(poly.exterior.coords)[:-1]], count, members))
+        units = grown
     return units
 
 
 def packSets(
-    problem, n, seconds, seed=0, angles=None, workers=None, angle_step=None, transpose=False, early_stop=False, units=None
+    problem,
+    n,
+    seconds,
+    seed=0,
+    angles=None,
+    workers=None,
+    angle_step=None,
+    transpose=False,
+    early_stop=False,
+    units=None,
+    prebuffer=False,
 ):
     """(strip length sparrow reached, poses [(type, 0, theta, center)]) for all pieces of n sets.
     transpose: the strip is L high and grows along W; the layout is turned -90 deg back onto the fabric
@@ -95,10 +116,11 @@ def packSets(
             )
         else:  # angles None = free rotation
             items.append(spyrrow.Item(str(k), outline, demand=count * n, allowed_orientations=angles))
-    instance = spyrrow.StripPackingInstance("sets", float(problem.L if transpose else problem.W), items)
+    grow = 2 * HALF_GAP_MM if prebuffer else 0.0  # grown outlines may stick out of the fabric by half the gap
+    instance = spyrrow.StripPackingInstance("sets", float(problem.L if transpose else problem.W) + grow, items)
     config = spyrrow.StripPackingConfig(
         total_computation_time=max(int(seconds), 1),
-        min_items_separation=SEPARATION_MM,
+        min_items_separation=None if prebuffer else SEPARATION_MM,
         seed=seed,
         num_workers=workers or cpuCount(),
         early_termination=early_stop,  # False: sparrow uses all the seconds it gets
@@ -107,13 +129,13 @@ def packSets(
     poses = []
     for item in solution.placed_items:
         theta = float(item.rotation)
-        u, v = float(item.translation[0]), float(item.translation[1])
+        u, v = float(item.translation[0]) - grow / 2, float(item.translation[1]) - grow / 2
         if transpose:  # turn the whole strip by -90 deg: (u, v) -> (v, width - u)
-            theta, (u, v) = theta - 90.0, (v, float(solution.width) - u)
+            theta, (u, v) = theta - 90.0, (v, float(solution.width) - grow - u)
         c, s = math.cos(math.radians(theta)), math.sin(math.radians(theta))
         for t, d_theta, (dx, dy) in units[int(item.id)][2]:
             poses.append((t, 0, (theta + d_theta) % 360.0, (u + c * dx - s * dy, v + s * dx + c * dy)))
-    return float(solution.width), poses
+    return float(solution.width) - grow, poses
 
 
 def truncate(problem, poses):
@@ -166,6 +188,7 @@ def solve(
     early_stop=False,
     fill_frac=0.0,
     pairs=False,
+    prebuffer=False,
     seed=0,
 ):
     """Guess n, pack, and move n by what the strip length says: n_next ~ n * L / length.
@@ -174,7 +197,7 @@ def solve(
 
     t0 = time.perf_counter()
     raw = _rawJson(problem)
-    units = makeUnits(problem, pairs)
+    units = makeUnits(problem, pairs, prebuffer)
     fill_s = fill_frac * (deadline - t0)  # kept for the final "one more set in the holes" step
     pack_deadline = deadline - fill_s
     best = getStrategy("greedy_b").solve(problem, t0 + min(b_frac * (deadline - t0), B_MAX_S))
@@ -192,7 +215,16 @@ def solve(
         n = max(min(n, failed - 1), best_n + 1)
         seconds = left if k >= tries - 1 else max(MIN_TRY_S, left / (tries - k))
         length, poses = packSets(
-            problem, n, seconds, seed + k, angles, angle_step=angle_step, transpose=transpose, early_stop=early_stop, units=units
+            problem,
+            n,
+            seconds,
+            seed + k,
+            angles,
+            angle_step=angle_step,
+            transpose=transpose,
+            early_stop=early_stop,
+            units=units,
+            prebuffer=prebuffer,
         )
         k += 1
         print(f"strip: n={n} length={length:.1f} (limit {limit}) in {seconds:.0f} s", flush=True)
