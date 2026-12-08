@@ -19,6 +19,7 @@ from the first file without a row.
 
 import argparse
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -42,6 +43,32 @@ def slotsFor(code):
     if name == "best_of":
         return sum(2 if m == "portfolio" else 1 for m, _ in options["members"])
     return 1
+
+
+def startProcess(cmd, **kw):
+    """Start a bench process in its own process group, so stopTree can stop its children too."""
+    if os.name == "nt":
+        return subprocess.Popen(cmd, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP, **kw)
+    return subprocess.Popen(cmd, start_new_session=True, **kw)
+
+
+def stopTree(proc, wait_s=10.0):
+    """Stop a bench process AND the worker processes it started (portfolio, best_of)."""
+    if proc.poll() is not None:
+        return
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, check=False)
+    else:
+        try:
+            os.killpg(proc.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            return
+    try:
+        proc.wait(timeout=wait_s)
+    except subprocess.TimeoutExpired:
+        if os.name != "nt":
+            os.killpg(proc.pid, signal.SIGKILL)
+        proc.wait()
 
 
 def csvName(code):
@@ -135,7 +162,7 @@ def main(argv=None):
                 cmd += [flag, str(value)]
         handle = open(logs / f"{code}.log", "a", encoding="utf-8")
         env = dict(os.environ, BENCH_HOST=os.environ.get("BENCH_HOST", tag))
-        proc = subprocess.Popen(cmd, cwd=ROOT, stdout=handle, stderr=subprocess.STDOUT, env=env)
+        proc = startProcess(cmd, cwd=ROOT, stdout=handle, stderr=subprocess.STDOUT, env=env)
         running.append([code, need, proc, handle])
         print(f"start {code} ({need} slots)", flush=True)
 
@@ -182,16 +209,14 @@ def main(argv=None):
                     for item in running:
                         if queue.lost(item[0]):
                             print(f"lost {item[0]} to {queue.owner(item[0])}, stopping it", flush=True)
-                            item[2].terminate()
+                            stopTree(item[2])
                 pushNow("progress")
                 last_sync = time.perf_counter()
             time.sleep(POLL_S)
     except KeyboardInterrupt:
         print("stopping: saving finished files and giving unfinished codes back", flush=True)
         for item in running:
-            item[2].terminate()
-        for item in running:
-            item[2].wait()
+            stopTree(item[2])
         reap()
     pushNow("end of run")
     print(f"runner {tag}: done", flush=True)
