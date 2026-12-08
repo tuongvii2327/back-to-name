@@ -18,12 +18,12 @@ STRATEGY_NAME = "greedy_b"
 STRATEGY_VERSION = "004"  # bump when the results of this strategy change
 
 
-def _pairedFill(layout, sequence, deadline, scorer):
+def _pairedFill(layout, sequence, deadline, scorer, pair_scores=None):
     """fillSets with the pair hint: b goes next to a at the paired pose when it is free."""
     from ..pairing import expandPose, findPairs, planPairs
 
     problem = layout.problem
-    pairs, _ = planPairs(problem, findPairs(problem, shapes=layout.shapes, nfp_cache=layout.nfp_cache))
+    pairs, _ = planPairs(problem, findPairs(problem, shapes=layout.shapes, nfp_cache=layout.nfp_cache, pair_scores=pair_scores))
     if not pairs:
         return fillSets(layout, 0, sequence, deadline, scorer)
     pending = list(sequence)
@@ -118,7 +118,7 @@ def gapFill(layout, deadline, scorer="bottom_left", order=None):
     return added
 
 
-def _optimized(problem, deadline, optimizer, opt_frac, eval_cap_s, seed, scorer, order, bitmap, multires, gap_fill):
+def _optimized(problem, deadline, optimizer, opt_frac, eval_cap_s, seed, scorer, order, bitmap, multires, gap_fill, seeds=None):
     """GA / SA / GA+SA over (piece order, angle per type) for B; best layout kept (plan section 4)."""
     import time
 
@@ -129,7 +129,9 @@ def _optimized(problem, deadline, optimizer, opt_frac, eval_cap_s, seed, scorer,
         problem, seed=seed, eval_cap_s=eval_cap_s, layout_opts={"bitmap": bitmap, "multires": multires}, scorer=scorer
     )
     op.deadline = deadline
-    start = Genome(tuple(order), tuple(-1 for _ in problem.types)) if order is not None else None
+    start = list(seeds) if seeds else None  # idea "khởi tạo GA bằng AI"
+    if start is None and order is not None:
+        start = Genome(tuple(order), tuple(-1 for _ in problem.types))
     _, genome, _ = runOptimizer(optimizer, op, t0 + opt_frac * (deadline - t0), start)
     # final run of the winner with all the remaining time (evaluations were capped)
     layout = Layout(problem, shapes=op.shapes, nfp_cache=op.nfp_cache, bitmap=bitmap, multires=multires)
@@ -155,6 +157,8 @@ def solve(
     opt_frac=0.7,
     eval_cap_s=20.0,
     seed=0,
+    seeds=None,
+    pair_scores=None,
 ):
     """Greedy B. restarts: re-run with other piece orders while time is left, keep the most sets.
     gap_fill: after that, try extra sets with dense angles."""
@@ -163,13 +167,15 @@ def solve(
     from .common import setCount
 
     if optimizer and optimizer != "none":
-        return _optimized(problem, deadline, optimizer, opt_frac, eval_cap_s, seed, scorer, order, bitmap, multires, gap_fill)
+        return _optimized(
+            problem, deadline, optimizer, opt_frac, eval_cap_s, seed, scorer, order, bitmap, multires, gap_fill, seeds
+        )
     layout = Layout(problem, engine=engine, bitmap=bitmap, multires=multires)
     sequence = pieceOrder(problem, order)
     if pairs:
         from ..engine import SCORERS
 
-        _pairedFill(layout, sequence, deadline, SCORERS[scorer])
+        _pairedFill(layout, sequence, deadline, SCORERS[scorer] if isinstance(scorer, str) else scorer, pair_scores)
     else:
         fillSets(layout, 0, sequence, deadline, scorer, angles)
     best = layout

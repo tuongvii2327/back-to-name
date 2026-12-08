@@ -287,6 +287,8 @@ dev = [
 ml = [
     { name = "gymnasium" },
     { name = "optuna" },
+    { name = "pandas" },
+    { name = "pyarrow" },
     { name = "scikit-learn" },
 ]
 rl = [
@@ -312,6 +314,8 @@ dev = [
 ml = [
     { name = "gymnasium", specifier = ">=1.4.0" },
     { name = "optuna", specifier = ">=5.1.0" },
+    { name = "pandas", specifier = ">=3.1.2" },
+    { name = "pyarrow", specifier = ">=26.0.1" },
     { name = "scikit-learn", specifier = ">=1.9.1" },
 ]
 rl = [{ name = "sb3-contrib", specifier = ">=2.9.2" }]

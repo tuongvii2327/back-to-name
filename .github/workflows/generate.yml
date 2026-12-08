@@ -12,6 +12,9 @@ on:
       arm_time:
         description: Time per arm per file (s)
         default: "30"
+      long_time:
+        description: Also run the long-mode config for this many s per file (0 = off)
+        default: "0"
       shards:
         description: Parallel jobs
         default: "10"
@@ -41,7 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
-      - run: uv sync --frozen
+      - run: uv sync --frozen --group ml
       - name: Get training data
         run: |
           git clone --depth 1 https://github.com/miqua2308/ITHackathon.git /tmp/dataset
@@ -51,10 +54,11 @@ jobs:
         env:
           FILES: ${{ inputs.files }}
           ARM_TIME: ${{ inputs.arm_time }}
+          LONG_TIME: ${{ inputs.long_time }}
           SHARD: ${{ matrix.shard }}/${{ inputs.shards }}
         run: |
           uv run python scripts/generate_data.py data/raw/train --files "configs/$FILES.txt" \
-            --arm-time "$ARM_TIME" --workers "$(nproc)" --shard "$SHARD" --out "gen/part_${{ matrix.shard }}"
+            --arm-time "$ARM_TIME" --long-time "$LONG_TIME" --workers "$(nproc)" --shard "$SHARD" --out "gen/part_${{ matrix.shard }}"
       - uses: actions/upload-artifact@v4
         with:
           name: gen-part-${{ matrix.shard }}
@@ -77,7 +81,7 @@ jobs:
           mkdir -p gen-data/best
           python3 - <<'PY'
           import csv, glob, shutil, os
-          for name in ("runs_by_file.csv", "pieces.csv"):
+          for name in ("runs_by_file.csv", "pieces.csv", "pairs.csv", "candidates.csv"):
               rows = []
               for path in sorted(glob.glob(f"parts/*/{name}")):
                   with open(path, encoding="utf-8") as h:

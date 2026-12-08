@@ -6,7 +6,7 @@ set-level summary and flattens both into plain dict rows.
 
 import statistics
 
-FEATURE_VERSION = "001"  # bump when the feature columns change
+FEATURE_VERSION = "002"  # bump when the feature columns change
 
 SET_FEATURES = [
     "n_types",
@@ -64,3 +64,24 @@ def pieceRows(problem):
     """One dict per piece type: piece features + set features (repeated)."""
     s = setFeatures(problem)
     return [{"type_index": i, **{k: t.features[k] for k in PIECE_FEATURES}, **s} for i, t in enumerate(problem.types)]
+
+
+CANDIDATE_FEATURES = ["x_rel", "y_rel", "contact", "dead", "area", "mrr_w", "mrr_h", "concavity", "fill"]
+
+
+def candidateFeatures(layout, shape, center, hug):
+    """Features of one candidate pose for the position model (model chấm vị trí)."""
+    t = layout.problem.types[shape.type_index]
+    xs = [p.center[0] for p in layout.placed] or [0.0]
+    front = max(xs)
+    return {
+        "x_rel": (center[0] - front) / max(t.features["mrr_w"], 1.0),
+        "y_rel": center[1] / layout.W,
+        "contact": hug.contact(layout, shape, center) / max(t.features["perimeter"], 1.0),
+        "dead": hug.deadArea(layout, shape, center) / max(t.area, 1.0),
+        "area": t.area,
+        "mrr_w": t.features["mrr_w"],
+        "mrr_h": t.features["mrr_h"],
+        "concavity": t.features["concavity"],
+        "fill": len(layout.placed),
+    }

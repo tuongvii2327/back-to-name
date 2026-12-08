@@ -56,11 +56,13 @@ def solve(
     optimizer="none",
     opt_frac=0.4,
     seed=0,
+    seeds=None,
+    pair_scores=None,
 ):
     t0 = time.perf_counter()
     sequence = pieceOrder(problem, order)
-    opts = tilingOptions(rot180, stagger, turn90, pairs, hug, bitmap, multires)
-    tiling, shapes, nfp_cache = planTiling(problem, t0 + opt_frac * (deadline - t0), opts, order, angles, optimizer, seed)
+    opts = tilingOptions(rot180, stagger, turn90, pairs, hug, bitmap, multires, pair_scores)
+    tiling, shapes, nfp_cache = planTiling(problem, t0 + opt_frac * (deadline - t0), opts, order, angles, optimizer, seed, seeds)
     if tiling is None:
         base = Layout(problem, shapes=shapes, nfp_cache=nfp_cache, **opts["layout_opts"])
         fillSets(base, 0, sequence, deadline, scorer, angles)
