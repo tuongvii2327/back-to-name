@@ -9,7 +9,8 @@ that length is <= L. It starts from the n of a short greedy B run and tries n + 
 Options:
     b_frac       share of the time for the greedy B start (also the fallback result)
     start_ratio  first guess n = start_ratio * n_max; then n moves by n * L / length reached
-    tries        attempts (each gets an equal share of the time left)
+    tries        attempts that share the time; the last one gets all the time left, and a failed n
+                 that is still the next one is tried again with a new seed
     angles       None = free rotation; or a list of allowed angles in degrees
     angle_step   e.g. 90 -> angles 0, 90, 180, 270 (overrides angles)
     transpose    pack along the 1500 mm side (strip L high) instead of along the 6000 mm side
@@ -27,11 +28,12 @@ from .common import setCount
 from .portfolio import _rawJson, layoutFromPoses
 
 STRATEGY_NAME = "strip"
-STRATEGY_VERSION = "002"  # bump when the results of this strategy change
+STRATEGY_VERSION = "003"  # bump when the results of this strategy change
 
 SEPARATION_MM = GAP + 5e-4  # sparrow's minimum distance between items: a little more than the 1 mm gap
 CIRCLE_SIDES = 64
 MIN_TRY_S = 5
+B_MAX_S = 60.0  # greedy B start: at most this long
 
 
 def _shape(piece):
@@ -112,19 +114,22 @@ def solve(problem, deadline, b_frac=0.05, start_ratio=0.8, tries=4, angles=None,
 
     t0 = time.perf_counter()
     raw = _rawJson(problem)
-    best = getStrategy("greedy_b").solve(problem, t0 + b_frac * (deadline - t0))
+    best = getStrategy("greedy_b").solve(problem, t0 + min(b_frac * (deadline - t0), B_MAX_S))
     best_n = setCount(best)
     start_n = best_n
-    failed = problem.n_max + 1  # smallest n known not to fit (in the time given)
+    limit = problem.W if transpose else problem.L
+    failed = problem.n_max + 1  # smallest n that did not fit yet
     n = max(best_n + 1, math.floor(start_ratio * problem.n_max))
-    for k in range(tries):
-        n = min(max(n, best_n + 1), failed - 1)
+    k = 0
+    while best_n < problem.n_max:
         left = deadline - time.perf_counter() - 2.0
-        if n <= best_n or left < MIN_TRY_S:
+        if left < MIN_TRY_S:
             break
-        seconds = max(MIN_TRY_S, left / (tries - k))
+        # the next n: never below best + 1; a failed n is tried again (new seed, more time) when it is the next one
+        n = max(min(n, failed - 1), best_n + 1)
+        seconds = left if k >= tries - 1 else max(MIN_TRY_S, left / (tries - k))
         length, poses = packSets(problem, n, seconds, seed + k, angles, angle_step=angle_step, transpose=transpose)
-        limit = problem.W if transpose else problem.L
+        k += 1
         print(f"strip: n={n} length={length:.1f} (limit {limit}) in {seconds:.0f} s", flush=True)
         kept, sets = truncate(problem, poses)  # also a failed attempt gives whole sets
         if sets > best_n:
@@ -136,8 +141,7 @@ def solve(problem, deadline, b_frac=0.05, start_ratio=0.8, tries=4, angles=None,
             n = max(best_n + 1, math.floor(n * limit / length))
         else:
             failed = n
-            n = min(n - 1, math.floor(n * limit / length))
-            n = max(n, best_n + 1)
+            n = math.floor(n * limit / length)
     best = best if best is not None else Layout(problem)
     best.stats.update(strip_start_n=start_n, strip_n=best_n)
     return best
