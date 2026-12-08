@@ -51,5 +51,5 @@ jobs:
         run: |
           RUNNER="gh-${{ vars.COMBO_ACCOUNT }}-$(printf '%02d' ${{ matrix.job }})"
           uv run python scripts/run_combos.py data/raw/train --queue --runner "$RUNNER" \
-            --files configs/eval500.txt --slots "$(nproc)" --stop-after "$ROUND_SECONDS" \
+            --files configs/eval370.txt --slots "$(nproc)" --stop-after "$ROUND_SECONDS" \
             --sync-dir ../results_repo --sync-every 10
