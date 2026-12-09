@@ -64,7 +64,7 @@ Kaggle: chạy bằng Save Version (nền 12 h), output giữ bố cục. Phiên
 
 ## Chạy phụ (`extra` trong `stages.json`)
 
-Các tổ hợp trong `extra` chạy song song với vòng hiện tại, máy ưu tiên nhận trước vì ít lượt. Hiện có c41–c44 trên hard9, 3600 s: engine BLF/NFP của mình cộng GA/SA (hybrid+SA, tiling_a+GA, greedy_b NFP+SA, greedy_b BLF+GA), để so với nhánh sparrow ở cùng thời gian. Chỉ máy chạy code mới (vòng GitHub kế tiếp, máy khởi động lại) mới nhận lượt `extra`.
+Các tổ hợp trong `extra` chạy song song với vòng hiện tại, máy ưu tiên nhận trước vì ít lượt. Hiện có c41–c44 trên hard9, 3600 s: 4 tổ hợp engine NFP của mình tốt nhất ở lần chạy ngắn (bảng tổ hợp, 100 s, n/n_max 0,737–0,744): NhmprQbST, NhmprQYST, NhmPrGAST, NhmPrGYST (best_of của greedy_b/hybrid/tiling_a + GA/GA-SA với portfolio), để so với nhánh sparrow ở cùng thời gian. Chỉ máy chạy code mới (vòng GitHub kế tiếp, máy khởi động lại) mới nhận lượt `extra`.
 
 ## Trạng thái
 

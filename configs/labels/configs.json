@@ -547,11 +547,49 @@
   },
   {
    "id": "c41",
-   "tag": "hybrid_sa_3600",
+   "tag": "NhmprQbST_3600",
    "hard9": null,
-   "strategy": "hybrid",
+   "strategy": "best_of",
    "options": {
-    "optimizer": "sa"
+    "members": [
+     [
+      "greedy_b",
+      {
+       "bitmap": false,
+       "engine": "nfp",
+       "gap_fill": false,
+       "multires": false,
+       "optimizer": "ga_sa",
+       "pairs": false,
+       "scorer": "bottom_left"
+      }
+     ],
+     [
+      "portfolio",
+      {
+       "b_options": {
+        "bitmap": false,
+        "engine": "nfp",
+        "gap_fill": false,
+        "multires": false,
+        "optimizer": "ga_sa",
+        "pairs": false,
+        "scorer": "bottom_left"
+       },
+       "cluster_options": {
+        "bitmap": false,
+        "engine": "nfp",
+        "hug": false,
+        "multires": false,
+        "optimizer": "ga_sa",
+        "pairs": false,
+        "rot180": true,
+        "scorer": "bottom_left",
+        "stagger": true
+       }
+      }
+     ]
+    ]
    },
    "time_limit": 3600,
    "hard9_run": null,
@@ -559,11 +597,51 @@
   },
   {
    "id": "c42",
-   "tag": "tilingA_ga_3600",
+   "tag": "NhmprQYST_3600",
    "hard9": null,
-   "strategy": "tiling_a",
+   "strategy": "best_of",
    "options": {
-    "optimizer": "ga"
+    "members": [
+     [
+      "hybrid",
+      {
+       "bitmap": false,
+       "engine": "nfp",
+       "hug": false,
+       "multires": false,
+       "optimizer": "ga_sa",
+       "pairs": false,
+       "rot180": true,
+       "scorer": "bottom_left",
+       "stagger": true
+      }
+     ],
+     [
+      "portfolio",
+      {
+       "b_options": {
+        "bitmap": false,
+        "engine": "nfp",
+        "gap_fill": false,
+        "multires": false,
+        "optimizer": "ga_sa",
+        "pairs": false,
+        "scorer": "bottom_left"
+       },
+       "cluster_options": {
+        "bitmap": false,
+        "engine": "nfp",
+        "hug": false,
+        "multires": false,
+        "optimizer": "ga_sa",
+        "pairs": false,
+        "rot180": true,
+        "scorer": "bottom_left",
+        "stagger": true
+       }
+      }
+     ]
+    ]
    },
    "time_limit": 3600,
    "hard9_run": null,
@@ -571,12 +649,50 @@
   },
   {
    "id": "c43",
-   "tag": "greedyB_nfp_sa_3600",
+   "tag": "NhmPrGAST_3600",
    "hard9": null,
-   "strategy": "greedy_b",
+   "strategy": "best_of",
    "options": {
-    "engine": "nfp",
-    "optimizer": "sa"
+    "members": [
+     [
+      "tiling_a",
+      {
+       "bitmap": false,
+       "engine": "nfp",
+       "hug": false,
+       "multires": false,
+       "optimizer": "ga",
+       "pairs": true,
+       "rot180": true,
+       "stagger": true
+      }
+     ],
+     [
+      "portfolio",
+      {
+       "b_options": {
+        "bitmap": false,
+        "engine": "nfp",
+        "gap_fill": false,
+        "multires": false,
+        "optimizer": "ga",
+        "pairs": false,
+        "scorer": "bottom_left"
+       },
+       "cluster_options": {
+        "bitmap": false,
+        "engine": "nfp",
+        "hug": false,
+        "multires": false,
+        "optimizer": "ga",
+        "pairs": true,
+        "rot180": true,
+        "scorer": "bottom_left",
+        "stagger": true
+       }
+      }
+     ]
+    ]
    },
    "time_limit": 3600,
    "hard9_run": null,
@@ -584,12 +700,51 @@
   },
   {
    "id": "c44",
-   "tag": "greedyB_blf_ga_3600",
+   "tag": "NhmPrGYST_3600",
    "hard9": null,
-   "strategy": "greedy_b",
+   "strategy": "best_of",
    "options": {
-    "engine": "blf",
-    "optimizer": "ga"
+    "members": [
+     [
+      "hybrid",
+      {
+       "bitmap": false,
+       "engine": "nfp",
+       "hug": false,
+       "multires": false,
+       "optimizer": "ga",
+       "pairs": true,
+       "rot180": true,
+       "scorer": "bottom_left",
+       "stagger": true
+      }
+     ],
+     [
+      "portfolio",
+      {
+       "b_options": {
+        "bitmap": false,
+        "engine": "nfp",
+        "gap_fill": false,
+        "multires": false,
+        "optimizer": "ga",
+        "pairs": false,
+        "scorer": "bottom_left"
+       },
+       "cluster_options": {
+        "bitmap": false,
+        "engine": "nfp",
+        "hug": false,
+        "multires": false,
+        "optimizer": "ga",
+        "pairs": true,
+        "rot180": true,
+        "scorer": "bottom_left",
+        "stagger": true
+       }
+      }
+     ]
+    ]
    },
    "time_limit": 3600,
    "hard9_run": null,
