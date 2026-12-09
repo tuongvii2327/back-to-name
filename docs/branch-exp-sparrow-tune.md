@@ -17,3 +17,11 @@ exploration / compression, bước góc 60°/30°).
 
 | Vòng | Run | Cấu hình | n/n_max |
 |---|---|---|---|
+| 1 | 48185683256 | sp_iter_no_imprv_limit=500 | 0,8390 (172) |
+| 2 | 48185691282 | sp_strike_limit=10 | 0,8341 (171) |
+| 3 | 48185697661 | sp_n_container_samples=200, sp_n_focussed_samples=100 | 0,8390 |
+| 4 | 48185703226 | sp_nc_dist=0.01, sp_nc_area=0.01 | 0,8390 |
+| 5 | 48185709945 | sp_poly_simpl_tolerance=0 | 0,8390 |
+| 6 | 48185715260 | sp_poly_simpl_tolerance=0.005 | 0,8390 |
+| 7 | 48185720718 | sp_expl_frac=0.95 | 0,8390 |
+| 8 | 48185726582 | angle_step=60 | 0,8049 (165) |
