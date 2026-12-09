@@ -15,6 +15,7 @@ STRATEGY_MODULES = {
     "strip": "strip",
     "chain": "chain",
     "split": "split",
+    "tile": "tile",
 }
 
 
