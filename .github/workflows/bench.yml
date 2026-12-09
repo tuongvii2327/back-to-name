@@ -78,7 +78,7 @@ jobs:
 
   next:
     needs: run
-    if: ${{ !cancelled() && inputs.chain }}
+    if: ${{ !cancelled() && needs.run.result == 'success' && inputs.chain }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

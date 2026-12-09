@@ -151,6 +151,11 @@ def _api(method, path, body=None):
         except urllib.error.HTTPError as exc:
             if exc.code in (409, 422):
                 return exc.code, {}
+            if exc.code in (401, 403) and method == "POST" and "rate limit" not in exc.read().decode(errors="replace"):
+                raise SystemExit(
+                    f"LABEL_TOKEN cannot write tags on {REPO} (HTTP {exc.code}): it must be a token of the repo owner "
+                    "with Contents read and write on that repo"
+                ) from exc
             if (exc.code >= 500 or exc.code == 403) and attempt < 4:
                 time.sleep(10 * (attempt + 1))
                 continue
