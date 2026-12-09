@@ -26,8 +26,8 @@ exploration / compression, bước góc 60°/30°).
 | 7 | 48185720718 | sp_expl_frac=0.95 | 0,8390 |
 | 8 | 48185726582 | angle_step=60 | 0,8049 (165) |
 | 9 | 48198391954… (6 run, seed 11–16) | ensemble 6 seed, 1200 s | mỗi seed 0,8390; tốt nhất từng file không đổi (174) |
-| 10 | 48198587688 | angle_step=90, tries=2, 7200 s | đang chạy khi dừng |
-| 12 | 48198581768 | sp_small_step=15, sp_small_frac=0.3 | đang chạy khi dừng |
+| 10 | 48198587688 | angle_step=90, tries=2, 7200 s | 0,8439 (173), bằng top 1 |
+| 12 | 48198581768 | sp_small_step=15, sp_small_frac=0.3 | 0,8293 (170) |
 
 Dừng ở vòng 11 (hết hạn mức). Chưa làm: 11 (ghép cặp ngưỡng thấp cho mảnh lõm), 13–15.
 Phân tích bố cục 172 bộ: mật độ trong vùng đã xếp 0,77–0,87; phí rải trong khe, không ở đuôi.
