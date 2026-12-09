@@ -233,14 +233,21 @@ def pickUnit(machine, slot, configs, stages, rng):
     free = [u for u in units if (u[0], Path(u[1]).stem) not in claims and u not in free_extra]
     rng.shuffle(free_extra)
     rng.shuffle(free)
+    if not free:  # stage tail: units of dead machines go before the side runs, so the stage can end
+        got = _retakeStale(machine, slot, stages, claims, results, units + extra, rng)
+        if got:
+            return got
     free = free_extra + free  # side runs first: they are few
     for c, f in free[:30]:
         if createTag(f"lq/{c}/{Path(f).stem}/a0", f"{machine} slot {slot}"):
             return c, f, 0
-    if free:
-        return None  # others took them first: look again
+    return None  # others took them first, or all is claimed: look again
+
+
+def _retakeStale(machine, slot, stages, claims, results, units, rng):
+    """Claim the next attempt of a unit whose claim is older than time_limit + STALE_S with no result."""
     limit = stages["time_limit"] + STALE_S
-    stuck = [(c, f) for c, f in extra + units if (c, Path(f).stem) in claims and (c, Path(f).stem) not in results]
+    stuck = [(c, f) for c, f in units if (c, Path(f).stem) in claims and (c, Path(f).stem) not in results]
     rng.shuffle(stuck)
     for c, f in stuck[:10]:
         k = claims[(c, Path(f).stem)]
