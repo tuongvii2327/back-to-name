@@ -1,0 +1,549 @@
+{
+ "note": "Configs with n/n_max >= 0.8 on configs/hard9.txt (one entry per distinct config; old code versions are rerun with the current code). Order = priority.",
+ "configs": [
+  {
+   "id": "c01",
+   "tag": "top1_s90_3600",
+   "hard9": 0.8439,
+   "strategy": "strip",
+   "options": {
+    "angle_step": 90,
+    "tries": 3
+   },
+   "time_limit": 3600,
+   "hard9_run": 48074460795,
+   "needs_cli": false
+  },
+  {
+   "id": "c02",
+   "tag": "seed200_3600",
+   "hard9": 0.8439,
+   "strategy": "strip",
+   "options": {
+    "angle_step": 90,
+    "tries": 3,
+    "seed": 200
+   },
+   "time_limit": 3600,
+   "hard9_run": 48078614649,
+   "needs_cli": false
+  },
+  {
+   "id": "c03",
+   "tag": "t10_7200",
+   "hard9": 0.8439,
+   "strategy": "strip",
+   "options": {
+    "angle_step": 90,
+    "tries": 2
+   },
+   "time_limit": 7200,
+   "hard9_run": 48198587688,
+   "needs_cli": false
+  },
+  {
+   "id": "c04",
+   "tag": "tileB",
+   "hard9": 0.8439,
+   "strategy": "tile",
+   "options": {
+    "ks": "4;6;8"
+   },
+   "time_limit": 3600,
+   "hard9_run": 48260498068,
+   "needs_cli": false
+  },
+  {
+   "id": "c05",
+   "tag": "top3_s90_1200",
+   "hard9": 0.839,
+   "strategy": "strip",
+   "options": {
+    "angle_step": 90,
+    "tries": 3
+   },
+   "time_limit": 1200,
+   "hard9_run": 48074451936,
+   "needs_cli": false,
+   "note": "first started alone as run 48280309410 (cancelled, folded into the plan)"
+  },
+  {
+   "id": "c06",
+   "tag": "rowsB",
+   "hard9": 0.839,
+   "strategy": "rows",
+   "options": {
+    "big_frac": 0.25,
+    "big_step": 90
+   },
+   "time_limit": 1200,
+   "hard9_run": 48264505972,
+   "needs_cli": false
+  },
+  {
+   "id": "c07",
+   "tag": "tileA",
+   "hard9": 0.839,
+   "strategy": "tile",
+   "options": {
+    "ks": "2;3;4"
+   },
+   "time_limit": 3600,
+   "hard9_run": 48260493116,
+   "needs_cli": false
+  },
+  {
+   "id": "c08",
+   "tag": "ens11",
+   "hard9": 0.839,
+   "strategy": "strip",
+   "options": {
+    "angle_step": 90,
+    "tries": 3,
+    "seed": 11
+   },
+   "time_limit": 1200,
+   "hard9_run": 48198391954,
+   "needs_cli": false
+  },
+  {
+   "id": "c09",
+   "tag": "ens12",
+   "hard9": 0.839,
+   "strategy": "strip",
+   "options": {
+    "angle_step": 90,
+    "tries": 3,
+    "seed": 12
+   },
+   "time_limit": 1200,
+   "hard9_run": 48198396971,
+   "needs_cli": false
+  },
+  {
+   "id": "c10",
+   "tag": "ens13",
+   "hard9": 0.839,
+   "strategy": "strip",
+   "options": {
+    "angle_step": 90,
+    "tries": 3,
+    "seed": 13
+   },
+   "time_limit": 1200,
+   "hard9_run": 48198402355,
+   "needs_cli": false
+  },
+  {
+   "id": "c11",
+   "tag": "ens14",
+   "hard9": 0.839,
+   "strategy": "strip",
+   "options": {
+    "angle_step": 90,
+    "tries": 3,
+    "seed": 14
+   },
+   "time_limit": 1200,
+   "hard9_run": 48198407111,
+   "needs_cli": false
+  },
+  {
+   "id": "c12",
+   "tag": "ens15",
+   "hard9": 0.839,
+   "strategy": "strip",
+   "options": {
+    "angle_step": 90,
+    "tries": 3,
+    "seed": 15
+   },
+   "time_limit": 1200,
+   "hard9_run": 48198412671,
+   "needs_cli": false
+  },
+  {
+   "id": "c13",
+   "tag": "ens16",
+   "hard9": 0.839,
+   "strategy": "strip",
+   "options": {
+    "angle_step": 90,
+    "tries": 3,
+    "seed": 16
+   },
+   "time_limit": 1200,
+   "hard9_run": 48198417484,
+   "needs_cli": false
+  },
+  {
+   "id": "c14",
+   "tag": "t7_expl95",
+   "hard9": 0.839,
+   "strategy": "strip",
+   "options": {
+    "angle_step": 90,
+    "tries": 3,
+    "sp_expl_frac": 0.95
+   },
+   "time_limit": 1200,
+   "hard9_run": 48185720718,
+   "needs_cli": false
+  },
+  {
+   "id": "c15",
+   "tag": "t6_simpl5",
+   "hard9": 0.839,
+   "strategy": "strip",
+   "options": {
+    "angle_step": 90,
+    "tries": 3,
+    "sp_poly_simpl_tolerance": 0.005
+   },
+   "time_limit": 1200,
+   "hard9_run": 48185715260,
+   "needs_cli": false
+  },
+  {
+   "id": "c16",
+   "tag": "t5_simpl0",
+   "hard9": 0.839,
+   "strategy": "strip",
+   "options": {
+    "angle_step": 90,
+    "tries": 3,
+    "sp_poly_simpl_tolerance": 0
+   },
+   "time_limit": 1200,
+   "hard9_run": 48185709945,
+   "needs_cli": false
+  },
+  {
+   "id": "c17",
+   "tag": "t4_concav",
+   "hard9": 0.839,
+   "strategy": "strip",
+   "options": {
+    "angle_step": 90,
+    "tries": 3,
+    "sp_nc_area": 0.01,
+    "sp_nc_dist": 0.01
+   },
+   "time_limit": 1200,
+   "hard9_run": 48185703226,
+   "needs_cli": false
+  },
+  {
+   "id": "c18",
+   "tag": "t3_samples",
+   "hard9": 0.839,
+   "strategy": "strip",
+   "options": {
+    "angle_step": 90,
+    "tries": 3,
+    "sp_n_container_samples": 200,
+    "sp_n_focussed_samples": 100
+   },
+   "time_limit": 1200,
+   "hard9_run": 48185697661,
+   "needs_cli": false
+  },
+  {
+   "id": "c19",
+   "tag": "t1_iter500",
+   "hard9": 0.839,
+   "strategy": "strip",
+   "options": {
+    "angle_step": 90,
+    "tries": 3,
+    "sp_iter_no_imprv_limit": 500
+   },
+   "time_limit": 1200,
+   "hard9_run": 48185683256,
+   "needs_cli": false
+  },
+  {
+   "id": "c20",
+   "tag": "chain_kick10",
+   "hard9": 0.839,
+   "strategy": "chain",
+   "options": {
+    "first_frac": 0.2,
+    "kick_frac": 0.1,
+    "step_s": 180
+   },
+   "time_limit": 3600,
+   "hard9_run": 48129742032,
+   "needs_cli": true
+  },
+  {
+   "id": "c21",
+   "tag": "chain_kick20",
+   "hard9": 0.839,
+   "strategy": "chain",
+   "options": {
+    "first_frac": 0.2,
+    "kick_frac": 0.2,
+    "step_s": 180
+   },
+   "time_limit": 3600,
+   "hard9_run": 48129341280,
+   "needs_cli": true
+  },
+  {
+   "id": "c22",
+   "tag": "chain3600",
+   "hard9": 0.839,
+   "strategy": "chain",
+   "options": {
+    "first_frac": 0.15,
+    "step_s": 300
+   },
+   "time_limit": 3600,
+   "hard9_run": 48116457847,
+   "needs_cli": true
+  },
+  {
+   "id": "c23",
+   "tag": "chain1200",
+   "hard9": 0.839,
+   "strategy": "chain",
+   "options": {
+    "first_frac": 0.25,
+    "step_s": 180
+   },
+   "time_limit": 1200,
+   "hard9_run": 48116452010,
+   "needs_cli": true
+  },
+  {
+   "id": "c24",
+   "tag": "prebuf1200",
+   "hard9": 0.839,
+   "strategy": "strip",
+   "options": {
+    "angle_step": 90,
+    "tries": 3,
+    "prebuffer": true
+   },
+   "time_limit": 1200,
+   "hard9_run": 48103576960,
+   "needs_cli": false
+  },
+  {
+   "id": "c25",
+   "tag": "fill1200",
+   "hard9": 0.839,
+   "strategy": "strip",
+   "options": {
+    "angle_step": 90,
+    "tries": 3,
+    "fill_frac": 0.25
+   },
+   "time_limit": 1200,
+   "hard9_run": 48078911681,
+   "needs_cli": false
+  },
+  {
+   "id": "c26",
+   "tag": "seed100_3600",
+   "hard9": 0.839,
+   "strategy": "strip",
+   "options": {
+    "angle_step": 90,
+    "tries": 3,
+    "seed": 100
+   },
+   "time_limit": 3600,
+   "hard9_run": 48078606677,
+   "needs_cli": false
+  },
+  {
+   "id": "c27",
+   "tag": "s45_3600",
+   "hard9": 0.839,
+   "strategy": "strip",
+   "options": {
+    "angle_step": 45,
+    "tries": 3
+   },
+   "time_limit": 3600,
+   "hard9_run": 48074469096,
+   "needs_cli": false
+  },
+  {
+   "id": "c28",
+   "tag": "s90_1200_t4",
+   "hard9": 0.839,
+   "strategy": "strip",
+   "options": {
+    "angle_step": 90
+   },
+   "time_limit": 1200,
+   "hard9_run": 48069027113,
+   "needs_cli": false
+  },
+  {
+   "id": "c29",
+   "tag": "rowsHug",
+   "hard9": 0.8341,
+   "strategy": "rows",
+   "options": {
+    "big_frac": 0.25,
+    "big_step": 90,
+    "scorer": "hug"
+   },
+   "time_limit": 1200,
+   "hard9_run": 48274183254,
+   "needs_cli": false
+  },
+  {
+   "id": "c30",
+   "tag": "rowsA",
+   "hard9": 0.8341,
+   "strategy": "rows",
+   "options": {
+    "big_frac": 0.4,
+    "big_step": 180
+   },
+   "time_limit": 1200,
+   "hard9_run": 48264500061,
+   "needs_cli": false
+  },
+  {
+   "id": "c31",
+   "tag": "t2_strike10",
+   "hard9": 0.8341,
+   "strategy": "strip",
+   "options": {
+    "angle_step": 90,
+    "tries": 3,
+    "sp_strike_limit": 10
+   },
+   "time_limit": 1200,
+   "hard9_run": 48185691282,
+   "needs_cli": false
+  },
+  {
+   "id": "c32",
+   "tag": "pairs1200",
+   "hard9": 0.8341,
+   "strategy": "strip",
+   "options": {
+    "angle_step": 90,
+    "tries": 3,
+    "pairs": true
+   },
+   "time_limit": 1200,
+   "hard9_run": 48103104531,
+   "needs_cli": false
+  },
+  {
+   "id": "c33",
+   "tag": "tr1200",
+   "hard9": 0.8341,
+   "strategy": "strip",
+   "options": {
+    "transpose": true
+   },
+   "time_limit": 1200,
+   "hard9_run": 48069214807,
+   "needs_cli": false
+  },
+  {
+   "id": "c34",
+   "tag": "s180_1200",
+   "hard9": 0.8341,
+   "strategy": "strip",
+   "options": {
+    "angle_step": 180
+   },
+   "time_limit": 1200,
+   "hard9_run": 48069034026,
+   "needs_cli": false
+  },
+  {
+   "id": "c35",
+   "tag": "t12_small15",
+   "hard9": 0.8293,
+   "strategy": "strip",
+   "options": {
+    "angle_step": 90,
+    "tries": 3,
+    "sp_small_frac": 0.3,
+    "sp_small_step": 15
+   },
+   "time_limit": 1200,
+   "hard9_run": 48198581768,
+   "needs_cli": false
+  },
+  {
+   "id": "c36",
+   "tag": "free1200",
+   "hard9": 0.8244,
+   "strategy": "strip",
+   "options": {},
+   "time_limit": 1200,
+   "hard9_run": 48069018802,
+   "needs_cli": false
+  },
+  {
+   "id": "c37",
+   "tag": "split2",
+   "hard9": 0.8098,
+   "strategy": "split",
+   "options": {
+    "inner": "chain",
+    "parts": 2,
+    "i_first_frac": 0.25,
+    "i_kick_frac": 0.1,
+    "i_step_s": 180
+   },
+   "time_limit": 3600,
+   "hard9_run": 48129349797,
+   "needs_cli": true
+  },
+  {
+   "id": "c38",
+   "tag": "chain300",
+   "hard9": 0.8098,
+   "strategy": "chain",
+   "options": {
+    "first_frac": 0.3,
+    "step_s": 60
+   },
+   "time_limit": 300,
+   "hard9_run": 48115001916,
+   "needs_cli": true
+  },
+  {
+   "id": "c39",
+   "tag": "t8_a60",
+   "hard9": 0.8049,
+   "strategy": "strip",
+   "options": {
+    "angle_step": 60,
+    "tries": 3
+   },
+   "time_limit": 1200,
+   "hard9_run": 48185726582,
+   "needs_cli": false
+  },
+  {
+   "id": "c40",
+   "tag": "split3",
+   "hard9": 0.8049,
+   "strategy": "split",
+   "options": {
+    "inner": "chain",
+    "parts": 3,
+    "i_first_frac": 0.25,
+    "i_kick_frac": 0.1,
+    "i_step_s": 180
+   },
+   "time_limit": 3600,
+   "hard9_run": 48129356823,
+   "needs_cli": true
+  }
+ ]
+}

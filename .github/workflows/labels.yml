@@ -1,0 +1,121 @@
+# Label run (configs/labels/plan.json): every job is one machine id of the plan and runs only its own units.
+# One round = up to 5.4 h per job; the last job starts the next round itself (prev_runs grows) until done.
+#   gh workflow run labels.yml -f group=gh_main          (2nd/3rd account: in their fork, group=gh_b / gh_c)
+name: Labels
+
+on:
+  workflow_dispatch:
+    inputs:
+      group:
+        description: Machine group of configs/labels/machines.json
+        type: choice
+        options: [gh_main, gh_b, gh_c]
+        default: gh_main
+      prev_runs:
+        description: "Run ids (space separated) of earlier rounds of this group: their units are skipped"
+        default: ""
+      max_hours:
+        description: Start no unit that cannot end within this many hours
+        default: "5.4"
+      chain:
+        description: Start the next round when this one ends and units are left
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      slots: ${{ steps.make.outputs.slots }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: make
+        env:
+          GROUP: ${{ inputs.group }}
+        run: |
+          echo "slots=$(python3 -c 'import json, os; g = next(g for g in json.load(open("configs/labels/machines.json"))["groups"] if g["group"] == os.environ["GROUP"]); print(json.dumps([f"{i:02d}" for i in range(g["count"])]))')" >> "$GITHUB_OUTPUT"
+
+  run:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        slot: ${{ fromJSON(needs.plan.outputs.slots) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen --group ml
+      - name: Get training data
+        run: git clone --depth 1 https://github.com/miqua2308/ITHackathon.git /tmp/dataset
+      - name: Build sparrow CLI
+        run: |
+          rustup toolchain install stable --profile minimal
+          git clone https://github.com/JeroenGar/sparrow.git /tmp/sparrow
+          git -C /tmp/sparrow checkout 6186a79ecc33ba74a4b559b74eb68910c830e073
+          cargo build --release --manifest-path /tmp/sparrow/Cargo.toml -p sparrow-cli --bin sparrow
+          echo "SPARROW_BIN=/tmp/sparrow/target/release/sparrow" >> "$GITHUB_ENV"
+      - name: Get results of earlier rounds
+        if: inputs.prev_runs != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREV: ${{ inputs.prev_runs }}
+          MACHINE: ${{ inputs.group }}_${{ matrix.slot }}
+        run: |
+          mkdir -p prev
+          for id in $PREV; do gh run download "$id" -R "$GITHUB_REPOSITORY" -n "labels-$MACHINE" -D "prev/$id" || true; done
+      - name: Run machine ${{ inputs.group }}_${{ matrix.slot }}
+        env:
+          MAX_HOURS: ${{ inputs.max_hours }}
+        run: |
+          mkdir -p prev out
+          uv run python scripts/label_worker.py --machine "${{ inputs.group }}_${{ matrix.slot }}" \
+            --data /tmp/dataset/train --out out --resume prev --max-hours "$MAX_HOURS"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: labels-${{ inputs.group }}_${{ matrix.slot }}
+          path: out/
+          retention-days: 90
+
+  next:
+    needs: run
+    if: always() && inputs.chain
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: labels-*
+          path: this
+      - name: Count units left and start the next round
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GROUP: ${{ inputs.group }}
+          PREV: ${{ inputs.prev_runs }}
+        run: |
+          mkdir -p prev
+          for id in $PREV; do gh run download "$id" -R "$GITHUB_REPOSITORY" -p 'labels-*' -D "prev/$id" || true; done
+          LEFT=$(python3 - <<'PY'
+          import csv, json, os
+          from pathlib import Path
+          plan = json.load(open("configs/labels/plan.json"))
+          group = os.environ["GROUP"]
+          want = {u for m, us in plan["units"].items() if m.rsplit("_", 1)[0] == group for u in us}
+          done = set()
+          for d in ("this", "prev"):
+              for p in Path(d).rglob("*.csv"):
+                  done |= {f"{r['label_cfg']}|{r['file']}" for r in csv.DictReader(open(p, newline="", encoding="utf-8"))}
+          print(len(want - done))
+          PY
+          )
+          echo "units left in $GROUP: $LEFT"
+          if [ "$LEFT" -gt 0 ]; then
+            gh workflow run labels.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f group="$GROUP" \
+              -f prev_runs="$PREV ${{ github.run_id }}" -f max_hours="${{ inputs.max_hours }}"
+          fi

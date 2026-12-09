@@ -1,0 +1,14 @@
+{
+ "note": "Machines of the label run. weight = speed in 4-core boxes (every slot runs with NESTING_CPUS=4). cli = can build the sparrow CLI (chain/split). Changing this file needs a new plan: stop every machine first.",
+ "groups": [
+  {"group": "gh_main", "count": 20, "weight": 1, "cli": true, "where": "GitHub Actions, account owning tuongvii2327/back-to-name"},
+  {"group": "gh_b", "count": 5, "weight": 1, "cli": true, "where": "GitHub Actions, fork on the 2nd account"},
+  {"group": "gh_c", "count": 5, "weight": 1, "cli": true, "where": "GitHub Actions, fork on the 3rd account"},
+  {"group": "local", "count": 1, "weight": 2, "cli": false, "where": "local 8 cores, 2 slots"},
+  {"group": "colab_a", "count": 2, "weight": 2, "cli": true, "where": "Colab account A, TPU runtime"},
+  {"group": "colab_b", "count": 2, "weight": 2, "cli": true, "where": "Colab account B, TPU runtime"},
+  {"group": "colab_c", "count": 2, "weight": 2, "cli": true, "where": "Colab account C, TPU runtime"},
+  {"group": "kaggle_a", "count": 5, "weight": 1, "cli": true, "where": "Kaggle account A, CPU notebook"},
+  {"group": "kaggle_b", "count": 5, "weight": 1, "cli": true, "where": "Kaggle account B, CPU notebook"}
+ ]
+}
