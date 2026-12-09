@@ -19,7 +19,7 @@ Lý do: dò thông số quanh top 5 đã bão hoà (0,785–0,8439 trên hard9).
 
 | Nơi | Mã máy | Cách chạy |
 |---|---|---|
-| GitHub Actions tài khoản chính (20) | `gh_main_00`…`19` | `gh workflow run labels.yml -R tuongvii2327/back-to-name --ref exp/labels-1000 -f group=gh_main` (tự nối vòng 5,4 h tới khi xong) |
+| GitHub Actions tài khoản chính (20) | `gh_main_00`…`19` | `gh workflow run bench.yml -R tuongvii2327/back-to-name --ref exp/labels-1000 -f group=gh_main` (tự nối vòng 5,4 h tới khi xong) |
 | GitHub tài khoản 2 (5) | `gh_b_00`…`04` | fork repo, bật Actions ở fork, chạy như trên với `-R <tk2>/back-to-name -f group=gh_b` |
 | GitHub tài khoản 3 (5) | `gh_c_00`…`04` | như trên, `group=gh_c` |
 | Local 8 nhân | `local_00` (2 slot × 4 nhân) | xem dưới |
