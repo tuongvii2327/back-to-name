@@ -116,6 +116,28 @@ def currentStage(configs, stages, results):
     return None, history
 
 
+def provisionalRank(cfg_ids, names, results, order):
+    """cfg_ids best first on the files of names that every config has a result for (the stage is still running)."""
+    common = [f for f in names if all((c, Path(f).stem) in results for c in cfg_ids)]
+    if not common:
+        return list(cfg_ids)
+    return rank(cfg_ids, common, results, order)
+
+
+def aheadUnits(configs, stages, results, stage):
+    """Units of the next stage for the configs that would go on if the current stage ended now."""
+    k, kept, names = stage
+    if k + 1 >= len(stages["stages"]):
+        return []
+    nxt = stages["stages"][k + 1]
+    order = {c["id"]: i for i, c in enumerate(configs)}
+    if "only" in nxt:
+        going = [c for c in nxt["only"] if c in order]
+    else:
+        going = provisionalRank(kept, names, results, order)[: nxt["configs"]]
+    return [(c, f) for c in going for f in nxt["names"] if (c, Path(f).stem) not in results]
+
+
 def extraUnits(configs, stages):
     """Units of the side runs (stages.json "extra"): run beside the current stage, first come."""
     ids = {c["id"] for c in configs}
@@ -242,6 +264,11 @@ def pickUnit(machine, slot, configs, stages, rng):
         if got:
             return got
     free = free_extra + free  # side runs first: they are few
+    if not free and stage:  # nothing left to claim here: start the next stage for the provisional best configs
+        free = [u for u in aheadUnits(configs, stages, results, stage) if (u[0], Path(u[1]).stem) not in claims]
+        if not Path(os.environ.get("SPARROW_BIN", "")).is_file():
+            free = [u for u in free if u[0] not in {c["id"] for c in configs if c["needs_cli"]}]
+        rng.shuffle(free)
     for c, f in free[:30]:
         if createTag(f"lq/{c}/{Path(f).stem}/a0", f"{machine} slot {slot}"):
             return c, f, 0

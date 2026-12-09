@@ -40,3 +40,14 @@ def testExtraUnitsSkipUnknownConfigs():
     configs, stages = setup()
     stages["extra"] = [{"only": ["c1", "c9"], "names": ["h.json", "k.json"]}]
     assert q.extraUnits(configs, stages) == [("c1", "h.json"), ("c1", "k.json")]
+
+
+def testAheadUnitsUseTheProvisionalBest():
+    configs, stages = setup()
+    refs = [f"ld/c{i}/a/{n}-10-1-5-m1" for i, n in enumerate([5, 9, 7, 8])]  # file b still running
+    _, results = q.parseRefs(refs)
+    stage, _ = q.currentStage(configs, stages, results)
+    assert stage[0] == 0
+    ahead = q.aheadUnits(configs, stages, results, stage)
+    assert sorted({c for c, _ in ahead}) == ["c1", "c3"]
+    assert ("c1", "a.json") not in ahead and ("c1", "c.json") in ahead

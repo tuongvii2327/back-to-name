@@ -1,5 +1,5 @@
 {
- "note": "Stage 1 runs the configs picked by hand (only) on eval20; later stages are added by hand after the results (the user picks 5-7 configs). A (config, file) unit done in any stage is reused, never run again.",
+ "note": "Stage 1: 26 configs on eval20. Stage 2: 12 picked configs on eval40 (adds 20 files). Then the best 7 go on to eval60, the best 5 to eval80, the best 4 to eval100 (ranking = sum n / sum n_max over all files of the stage, then mean time). Files are nested (eval20 < 40 < 60 < 80 < 100), a done unit is never rerun. When a stage has no free unit left, machines start the next stage for the provisional top configs.",
  "time_limit": 3600,
  "stages": [
   {
@@ -32,6 +32,35 @@
     "c43",
     "c44"
    ]
+  },
+  {
+   "files": "configs/eval40.txt",
+   "only": [
+    "c24",
+    "c18",
+    "c17",
+    "c11",
+    "c33",
+    "c31",
+    "c14",
+    "c25",
+    "c23",
+    "c04",
+    "c07",
+    "c29"
+   ]
+  },
+  {
+   "files": "configs/eval60.txt",
+   "configs": 7
+  },
+  {
+   "files": "configs/eval80.txt",
+   "configs": 5
+  },
+  {
+   "files": "configs/eval100.txt",
+   "configs": 4
   }
  ]
 }

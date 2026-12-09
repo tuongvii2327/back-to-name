@@ -62,6 +62,10 @@ os.environ["LABEL_TOKEN"] = UserSecretsClient().get_secret("LABEL_TOKEN")
 
 Kaggle: chạy bằng Save Version (nền 12 h), output giữ bố cục. Phiên mới không cần resume: hàng đợi biết việc đã xong.
 
+## Vòng eval100 loại dần
+
+`stages.json`: eval20 (26 tổ hợp) → eval40 (12 tổ hợp chốt tay) → eval60 (7 cao nhất) → eval80 (5) → eval100 (4). Tập lồng nhau do `scripts/nest_subsets.py` chia từ eval20 lên eval100 theo KS. Khi một mốc hết lượt trống, máy chạy code mới nhận trước lượt mốc sau của các tổ hợp đứng đầu tạm thời (`aheadUnits`). Chi tiết và kết quả: `docs/labels-configs.md`.
+
 ## Chạy phụ (`extra` trong `stages.json`)
 
 Các tổ hợp trong `extra` (nếu có) chạy song song với vòng hiện tại, máy ưu tiên nhận trước. Hiện không dùng: c41–c44 (4 tổ hợp NFP tốt nhất ở lần chạy ngắn, 100 s, n/n_max 0,737–0,744: NhmprQbST, NhmprQYST, NhmPrGAST, NhmPrGYST) được đưa vào vòng eval20 như các tổ hợp khác (26 tổ hợp). `scripts/label_drain.py` ngắt máy local sau lượt đang chạy hoặc báo khi máy ở nơi khác xong lượt.
