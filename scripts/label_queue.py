@@ -359,7 +359,7 @@ def status(_args):
                 m = sum(r["n_max"] for r in rows)
                 print(f"  {c}: {len(rows)} files, n/n_max {n}/{m} = {n / m:.4f}")
     for k, kept in enumerate(history):
-        print(f"stage {k + 1} done; ranking: {' '.join(kept[: stages['stages'][k]['configs']])}")
+        print(f"stage {k + 1} done; ranking: {' '.join(kept)}")
     if stage is None:
         print("all stages done")
         return
