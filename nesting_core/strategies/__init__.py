@@ -16,6 +16,7 @@ STRATEGY_MODULES = {
     "chain": "chain",
     "split": "split",
     "tile": "tile",
+    "rows": "rows",
 }
 
 
