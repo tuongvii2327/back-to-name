@@ -21,12 +21,15 @@ Options:
     early_stop   let sparrow stop before its time is up (default False: use all of it)
     transpose    pack along the 1500 mm side (strip L high) instead of along the 6000 mm side
     seed         first sparrow seed
+    sp_small_step / sp_small_frac: rotation step for pieces smaller than small_frac x the largest one
     sp_<name>    any StripPackingConfig field (sp_iter_no_imprv_limit=400, sp_poly_simpl_tolerance=0, ...);
                  sp_nc_dist / sp_nc_area: narrow concavity closing; sp_expl_frac: exploration share of the time
 """
 
 import math
 import time
+
+from shapely.geometry import Polygon
 
 from ..checker import GAP, check
 from ..constants import cpuCount
@@ -112,16 +115,20 @@ def packSets(
 
     units = units or makeUnits(problem)
     items = []
+    tuned = dict(sparrow or {})
+    small_step = tuned.pop("small_step", None)  # finer angles for the small pieces (area below small_frac of the largest)
+    small_frac = float(tuned.pop("small_frac", 0.3))
+    largest = max(Polygon(o).area for o, _, _ in units)
     for k, (outline, count, _) in enumerate(units):
-        if angle_step:  # 0, step, 2 * step, ... (step divides 360)
-            items.append(
-                spyrrow.Item(str(k), outline, demand=count * n, allowed_orientations=None, rotation_step=float(angle_step))
-            )
+        step = angle_step
+        if small_step and Polygon(outline).area < small_frac * largest:
+            step = small_step
+        if step:  # 0, step, 2 * step, ... (step divides 360)
+            items.append(spyrrow.Item(str(k), outline, demand=count * n, allowed_orientations=None, rotation_step=float(step)))
         else:  # angles None = free rotation
             items.append(spyrrow.Item(str(k), outline, demand=count * n, allowed_orientations=angles))
     grow = 2 * HALF_GAP_MM if prebuffer else 0.0  # grown outlines may stick out of the fabric by half the gap
     instance = spyrrow.StripPackingInstance("sets", float(problem.L if transpose else problem.W) + grow, items)
-    tuned = dict(sparrow or {})
     expl_frac = tuned.pop("expl_frac", None)
     if "nc_dist" in tuned or "nc_area" in tuned:  # close narrow concavities (sparrow CLI uses 0.01, 0.01)
         tuned["narrow_concavity_cutoff"] = (float(tuned.pop("nc_dist", 0.01)), float(tuned.pop("nc_area", 0.01)))
