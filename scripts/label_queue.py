@@ -205,13 +205,17 @@ def createTag(name, message):
     return status == 201
 
 
+_CLAIMED_AT = {}  # tag name -> creation time; a tag never changes, so each one is asked for once (API budget)
+
+
 def claimAge(name):
-    status, ref = _api("GET", f"/git/ref/tags/{name}")
-    if status >= 300:
-        return 0.0
-    _, tag = _api("GET", f"/git/tags/{ref['object']['sha']}")
-    when = datetime.strptime(tag["tagger"]["date"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
-    return (datetime.now(UTC) - when).total_seconds()
+    if name not in _CLAIMED_AT:
+        status, ref = _api("GET", f"/git/ref/tags/{name}")
+        if status >= 300:
+            return 0.0
+        _, tag = _api("GET", f"/git/tags/{ref['object']['sha']}")
+        _CLAIMED_AT[name] = datetime.strptime(tag["tagger"]["date"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+    return (datetime.now(UTC) - _CLAIMED_AT[name]).total_seconds()
 
 
 # ---------- worker ----------
