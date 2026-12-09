@@ -347,6 +347,36 @@ def status(_args):
     print(f"machines that reported: {len(machines)}; units done overall: {len(results)}")
 
 
+def machines(_args):
+    """Machines holding a claim without a result now (active), and results per machine."""
+    out = subprocess.run(
+        ["git", "ls-remote", "--tags", f"https://github.com/{REPO}.git", "refs/tags/lq/*"],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=300,
+    ).stdout
+    _, results = parseRefs(listRefs())
+    active = {}
+    for line in out.splitlines():
+        sha, ref = line.split("	")
+        if ref.endswith("^{}"):
+            continue
+        _, cfg, stem, _ = ref.removeprefix("refs/tags/").split("/")
+        if (cfg, stem) in results:
+            continue
+        _, tag = _api("GET", f"/git/tags/{sha}")
+        name = tag.get("message", "?").split()[0]
+        active.setdefault(name, []).append(f"{cfg}/{stem}")
+    done = {}
+    for r in results.values():
+        done[r["machine"]] = done.get(r["machine"], 0) + 1
+    print(f"{'machine':24s} running  done")
+    for name in sorted(set(active) | set(done)):
+        print(f"{name:24s} {len(active.get(name, [])):7d} {done.get(name, 0):5d}  {' '.join(active.get(name, []))}")
+    print(f"active machines: {len(active)}, running units: {sum(map(len, active.values()))}")
+
+
 def main():
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -359,8 +389,9 @@ def main():
     w.add_argument("--allow-small", action="store_true")
     w.add_argument("--slot", type=int, default=None, help="internal")
     sub.add_parser("status")
+    sub.add_parser("machines", help="machines running a unit now and results per machine")
     args = parser.parse_args()
-    (work if args.cmd == "work" else status)(args)
+    {"work": work, "status": status, "machines": machines}[args.cmd](args)
 
 
 if __name__ == "__main__":
