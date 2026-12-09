@@ -43,9 +43,22 @@ MARGIN_S = 300.0  # a unit starts only when it can end this long before the mach
 WAIT_S = 120.0
 
 
+BRANCH = os.environ.get("LABEL_BRANCH", "exp/labels-1000")
+
+
+def _setupFile(rel):
+    """Latest version on GitHub (stage changes reach running machines), else the local copy."""
+    try:
+        url = f"https://raw.githubusercontent.com/{REPO}/{BRANCH}/{rel}?t={int(time.time())}"
+        with urllib.request.urlopen(url, timeout=30) as resp:
+            return resp.read().decode("utf-8")
+    except OSError:
+        return (ROOT / rel).read_text(encoding="utf-8")
+
+
 def loadSetup():
-    configs = json.loads((ROOT / "configs/labels/configs.json").read_text(encoding="utf-8"))["configs"]
-    stages = json.loads((ROOT / "configs/labels/stages.json").read_text(encoding="utf-8"))
+    configs = json.loads(_setupFile("configs/labels/configs.json"))["configs"]
+    stages = json.loads(_setupFile("configs/labels/stages.json"))
     for s in stages["stages"]:
         s["names"] = [n.strip() for n in (ROOT / s["files"]).read_text(encoding="utf-8").split() if n.strip()]
     return configs, stages
@@ -90,7 +103,10 @@ def currentStage(configs, stages, results):
     kept = [c["id"] for c in configs]
     history = []
     for k, stage in enumerate(stages["stages"]):
-        kept = kept[: stage["configs"]]
+        if "only" in stage:  # configs picked by hand for this stage
+            kept = [c for c in stage["only"] if c in order]
+        else:
+            kept = kept[: stage["configs"]]
         units = [(c, f) for c in kept for f in stage["names"]]
         if any((c, Path(f).stem) not in results for c, f in units):
             return (k, kept, stage["names"]), history
@@ -267,6 +283,8 @@ def workSlot(args, slot):
     rng = random.Random(f"{args.machine}/{slot}/{time.time()}")
     started = time.perf_counter()
     while True:
+        configs, stages = loadSetup()
+        by_id = {c["id"]: c for c in configs}
         if time.perf_counter() - started + args.time_limit + MARGIN_S > args.max_hours * 3600:
             print("stop: machine time is used up", flush=True)
             return
