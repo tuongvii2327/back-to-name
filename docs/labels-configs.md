@@ -134,16 +134,18 @@ Cập nhật: 2026-12-09 21:52 UTC. Nguồn: `configs/labels/configs.json`, tag 
 
 ## Vòng eval100 loại dần
 
+c41–c44 bị bỏ khỏi eval20 trước khi chạy xong (25 lượt mất vì máy chết do hết lượt gọi API); số liệu trong bảng trên là trên các file đã xong.
+
 12 tổ hợp vào vòng. Các tập lồng nhau: eval20 ⊂ eval40 ⊂ eval60 ⊂ eval80 ⊂ eval100 (`scripts/nest_subsets.py`, KS lớn nhất 0,076 / 0,059 / 0,045 / 0,041), nên mỗi mốc chỉ chạy 20 file mới.
 
 | Mốc | Tổ hợp chạy | Cách chọn | Lượt mới |
 |---|---|---|---|
 | eval40 | 12 | Nhóm chốt tay | 240 |
-| eval60 | 7 | 7 cao nhất ở eval40 | 140 |
-| eval80 | 5 | 5 cao nhất ở eval60 | 100 |
-| eval100 | 4 | 4 cao nhất ở eval80 | 80 |
+| eval60 | 6 | 6 cao nhất ở eval40 | 120 |
+| eval80 | 4 | 4 cao nhất ở eval60 | 80 |
+| eval100 | — | Không chạy (eval80 có KS 0,045, gần eval100) | 0 |
 
-Xếp hạng: tổng n / tổng n_max trên mọi file của mốc, bằng điểm thì thời gian trung bình ngắn hơn, rồi thứ tự trong `configs.json`. Tổng 560 lượt, khoảng 6,5 giờ với 89 máy. Khi một mốc hết lượt trống, máy rảnh nhận trước lượt của mốc sau cho các tổ hợp đang đứng đầu tạm thời; lượt đó vẫn được tính nếu tổ hợp trụ lại, còn nếu bị loại thì kết quả giữ làm nhãn.
+Xếp hạng: tổng n / tổng n_max trên mọi file của mốc, bằng điểm thì thời gian trung bình ngắn hơn, rồi thứ tự trong `configs.json`. Tổng 440 lượt, khoảng 8 giờ với 57 luồng (40 GitHub Actions, 4 Codespace, 10 Kaggle, 3 local). Khi một mốc hết lượt trống, máy rảnh nhận trước lượt của mốc sau cho các tổ hợp đang đứng đầu tạm thời; lượt đó vẫn được tính nếu tổ hợp trụ lại, còn nếu bị loại thì kết quả giữ làm nhãn.
 
 | Mã | Nhóm | eval20 | Thắng/thua/hòa với c24 (eval20) | Dự đoán | eval40 | eval60 | eval80 | eval100 |
 |---|---|---|---|---|---|---|---|---|
