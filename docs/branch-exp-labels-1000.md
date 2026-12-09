@@ -62,8 +62,15 @@ os.environ["LABEL_TOKEN"] = UserSecretsClient().get_secret("LABEL_TOKEN")
 
 Kaggle: chạy bằng Save Version (nền 12 h), output giữ bố cục. Phiên mới không cần resume: hàng đợi biết việc đã xong.
 
+## Trạng thái
+
+- 2026-12-09 11:38 UTC: vòng eval20 với 22 tổ hợp chọn tay (c01 c04 c06 c07 c11 c14 c16 c17 c18 c19 c20 c23 c24 c25 c27 c29 c31 c32 c33 c35 c36 c37), 440 đơn vị, 60′/file. Sau vòng này người dùng chọn 5–7 tổ hợp cho vòng sau.
+- Đang chạy: GitHub chính (run 48293458689), local_00 (2 slot).
+
 ## Run
 
 | Run id | Ghi chú |
 |---|---|
 | 48280309410, 48283762681, 48287138734 | plan tĩnh cũ, đã huỷ |
+| 48289306114 | hàng đợi 40 tổ hợp, huỷ khi đổi sang 22 (claim đã gỡ) |
+| 48293458689 | gh_main vòng 1, eval20 × 22 |
