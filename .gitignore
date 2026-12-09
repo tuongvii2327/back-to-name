@@ -56,3 +56,4 @@ results/combos_summary.csv
 results/race_logs/
 results/race_staging/
 race_git/
+results/.tag_cache/

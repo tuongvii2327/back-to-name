@@ -173,24 +173,35 @@ def _api(method, path, body=None):
         method=method,
         headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"},
     )
-    for attempt in range(5):
+    attempt = 0
+    while attempt < 5:
         try:
             with urllib.request.urlopen(req, timeout=60) as resp:
                 return resp.status, json.loads(resp.read() or b"{}")
         except urllib.error.HTTPError as exc:
             if exc.code in (409, 422):
                 return exc.code, {}
-            if exc.code in (401, 403) and method == "POST" and "rate limit" not in exc.read().decode(errors="replace"):
+            text = exc.read().decode(errors="replace")
+            if exc.code in (403, 429) and ("rate limit" in text or exc.headers.get("x-ratelimit-remaining") == "0"):
+                # out of API calls: wait for the reset instead of dying (a result must still be written)
+                reset = float(exc.headers.get("x-ratelimit-reset") or time.time() + 60)
+                wait = min(max(reset - time.time(), 30.0), 3700.0) + random.uniform(0, 60)
+                print(f"GitHub API rate limit: waiting {wait / 60:.0f} min", flush=True)
+                time.sleep(wait)
+                continue
+            if exc.code in (401, 403) and method == "POST":
                 raise SystemExit(
                     f"LABEL_TOKEN cannot write tags on {REPO} (HTTP {exc.code}): it must be a token of the repo owner "
                     "with Contents read and write on that repo"
                 ) from exc
             if (exc.code >= 500 or exc.code == 403) and attempt < 4:
-                time.sleep(10 * (attempt + 1))
+                attempt += 1
+                time.sleep(10 * attempt)
                 continue
             raise
         except urllib.error.URLError:
-            time.sleep(10 * (attempt + 1))
+            attempt += 1
+            time.sleep(10 * attempt)
     raise RuntimeError(f"GitHub API {method} {path} kept failing")
 
 
@@ -410,27 +421,44 @@ def status(_args):
     print(f"machines that reported: {len(machines)}; units done overall: {len(results)}")
 
 
-def machines(_args):
-    """Machines holding a claim without a result now (active), and results per machine."""
+def _claimMessages():
+    """{claim tag name: message} of every lq/* tag, read with git (no API call), cached in results/.tag_cache."""
+    cache = ROOT / "results" / ".tag_cache"
+    if not cache.exists():
+        subprocess.run(["git", "init", "--bare", "-q", str(cache)], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(cache),
+            "fetch",
+            "-q",
+            "--prune",
+            "--no-tags",
+            f"https://github.com/{REPO}.git",
+            "+refs/tags/lq/*:refs/tags/lq/*",
+        ],
+        check=True,
+        timeout=600,
+    )
     out = subprocess.run(
-        ["git", "ls-remote", "--tags", f"https://github.com/{REPO}.git", "refs/tags/lq/*"],
+        ["git", "-C", str(cache), "for-each-ref", "refs/tags/lq", "--format=%(refname:strip=2)	%(contents:subject)"],
         capture_output=True,
         text=True,
         check=True,
-        timeout=300,
     ).stdout
-    _, results = parseRefs(listRefs())
+    return dict(line.split("	", 1) for line in out.splitlines() if "	" in line)
+
+
+def machines(_args):
+    """Machines holding the current attempt of a unit with no result (active), and results per machine."""
+    claims, results = parseRefs(listRefs())
     active = {}
-    for line in out.splitlines():
-        sha, ref = line.split("	")
-        if ref.endswith("^{}"):
-            continue
-        _, cfg, stem, _ = ref.removeprefix("refs/tags/").split("/")
-        if (cfg, stem) in results:
-            continue
-        _, tag = _api("GET", f"/git/tags/{sha}")
-        name = tag.get("message", "?").split()[0]
-        active.setdefault(name, []).append(f"{cfg}/{stem}")
+    for name, message in _claimMessages().items():
+        _, cfg, stem, attempt = name.split("/")
+        if (cfg, stem) in results or int(attempt[1:]) != claims.get((cfg, stem), -1):
+            continue  # done, or an older attempt that a later one replaced
+        active.setdefault(message.split()[0] if message else "?", []).append(f"{cfg}/{stem}")
     done = {}
     for r in results.values():
         done[r["machine"]] = done.get(r["machine"], 0) + 1
