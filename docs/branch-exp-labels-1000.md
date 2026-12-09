@@ -64,7 +64,7 @@ Kaggle: chạy bằng Save Version (nền 12 h), output giữ bố cục. Phiên
 
 ## Chạy phụ (`extra` trong `stages.json`)
 
-Các tổ hợp trong `extra` (nếu có) chạy song song với vòng hiện tại, máy ưu tiên nhận trước. Hiện không có lượt chạy phụ nào (c41–c44, các tổ hợp NFP tốt nhất ở lần chạy ngắn, đã được bỏ ra theo quyết định của nhóm; vẫn còn trong `configs.json`).
+Các tổ hợp trong `extra` (nếu có) chạy song song với vòng hiện tại, máy ưu tiên nhận trước. Hiện có c41–c44 trên hard9, 3600 s: 4 tổ hợp NFP tốt nhất ở lần chạy ngắn (100 s, n/n_max 0,737–0,744): NhmprQbST, NhmprQYST, NhmPrGAST, NhmPrGYST. Chỉ máy chạy code mới nhận. `scripts/label_drain.py` ngắt máy local sau lượt đang chạy (trả lại lượt nó lỡ nhận) hoặc báo khi máy ở nơi khác xong lượt.
 
 ## Trạng thái
 
