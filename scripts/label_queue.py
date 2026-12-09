@@ -1,0 +1,344 @@
+"""Label run as a shared queue on GitHub tags: no (config, file) unit is ever run by two machines or twice.
+
+    uv run python scripts/label_queue.py work --machine kaggle_a_03 --data <train dir> --out <folder> \
+        [--max-hours 11.5] [--slots 0]
+    uv run python scripts/label_queue.py status
+
+Stages (configs/labels/stages.json): stage 1 runs all configs of configs/labels/configs.json on eval20, then the
+best ones go on to eval100, eval500 and the 1000 files (successive halving). The files are nested, so a unit
+done in an earlier stage counts for the later ones and is not run again.
+
+Locks live in the GitHub repo REPO as tags (created through the API, which refuses a tag that exists):
+    lq/<config>/<file stem>/a<k>                       claim, attempt k (annotated: machine and time)
+    ld/<config>/<file stem>/<n>-<n_max>-<valid>-<s>-<machine>   result
+A machine runs a unit only after its claim tag was created by it. A claim older than time_limit + STALE_S with
+no result belongs to a dead machine: the next attempt a<k+1> is claimed the same way, and the old machine, if it
+still finishes, drops its result. Reading the tags needs no token (public repo); creating needs env
+LABEL_TOKEN (or GITHUB_TOKEN) with contents write on REPO.
+
+Every slot runs with NESTING_CPUS = 4, so a result does not depend on which machine ran it.
+Rows go to <out>/<machine>/slot<j>/<config>_e<engine>_s<strategy>.csv, valid solutions with poses to
+<out>/<machine>/solutions/<config>/.
+"""
+
+import argparse
+import json
+import os
+import random
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import UTC, datetime
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+REPO = os.environ.get("LABEL_REPO", "tuongvii2327/back-to-name")
+CORES_PER_SLOT = 4
+STALE_S = 3600.0  # a claim this much older than the time limit, with no result, is from a dead machine
+MARGIN_S = 300.0  # a unit starts only when it can end this long before the machine stops
+WAIT_S = 120.0
+
+
+def loadSetup():
+    configs = json.loads((ROOT / "configs/labels/configs.json").read_text(encoding="utf-8"))["configs"]
+    stages = json.loads((ROOT / "configs/labels/stages.json").read_text(encoding="utf-8"))
+    for s in stages["stages"]:
+        s["names"] = [n.strip() for n in (ROOT / s["files"]).read_text(encoding="utf-8").split() if n.strip()]
+    return configs, stages
+
+
+# ---------- state from the tags ----------
+
+
+def parseRefs(refs):
+    """claims[(cfg, stem)] = highest attempt k; results[(cfg, stem)] = dict(n, n_max, valid, time_s, machine)."""
+    claims, results = {}, {}
+    for ref in refs:
+        parts = ref.split("/")
+        if len(parts) == 4 and parts[0] == "lq" and parts[3].startswith("a"):
+            key = (parts[1], parts[2])
+            claims[key] = max(claims.get(key, -1), int(parts[3][1:]))
+        elif len(parts) == 4 and parts[0] == "ld":
+            n, n_max, valid, secs, machine = parts[3].split("-", 4)
+            results.setdefault(
+                (parts[1], parts[2]),
+                {"n": int(n), "n_max": int(n_max), "valid": valid == "1", "time_s": int(secs), "machine": machine},
+            )
+    return claims, results
+
+
+def rank(cfg_ids, names, results, order):
+    """cfg_ids sorted best first: sum n / sum n_max over names, then mean time, then config order."""
+
+    def key(c):
+        rows = [results[(c, Path(f).stem)] for f in names]
+        n = sum(r["n"] for r in rows if r["valid"])
+        m = sum(r["n_max"] for r in rows) or 1
+        return (-n / m, sum(r["time_s"] for r in rows) / len(rows), order[c])
+
+    return sorted(cfg_ids, key=key)
+
+
+def currentStage(configs, stages, results):
+    """(stage index, config ids, file names) of the first stage with units left, or None when all is done.
+    Also returns the ranking of every finished stage (for status)."""
+    order = {c["id"]: i for i, c in enumerate(configs)}
+    kept = [c["id"] for c in configs]
+    history = []
+    for k, stage in enumerate(stages["stages"]):
+        kept = kept[: stage["configs"]]
+        units = [(c, f) for c in kept for f in stage["names"]]
+        if any((c, Path(f).stem) not in results for c, f in units):
+            return (k, kept, stage["names"]), history
+        kept = rank(kept, stage["names"], results, order)
+        history.append(kept)
+    return None, history
+
+
+# ---------- GitHub tags ----------
+
+
+def listRefs():
+    out = subprocess.run(
+        ["git", "ls-remote", "--tags", f"https://github.com/{REPO}.git", "refs/tags/lq/*", "refs/tags/ld/*"],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=300,
+    ).stdout
+    refs = []
+    for line in out.splitlines():
+        name = line.split("\t")[1].removeprefix("refs/tags/")
+        if not name.endswith("^{}"):
+            refs.append(name)
+    return refs
+
+
+def _api(method, path, body=None):
+    token = os.environ.get("LABEL_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    if not token:
+        raise SystemExit("set LABEL_TOKEN (contents write on the label repo) to claim units")
+    req = urllib.request.Request(
+        f"https://api.github.com/repos/{REPO}{path}",
+        data=json.dumps(body).encode() if body is not None else None,
+        method=method,
+        headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"},
+    )
+    for attempt in range(5):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                return resp.status, json.loads(resp.read() or b"{}")
+        except urllib.error.HTTPError as exc:
+            if exc.code in (409, 422):
+                return exc.code, {}
+            if (exc.code >= 500 or exc.code == 403) and attempt < 4:
+                time.sleep(10 * (attempt + 1))
+                continue
+            raise
+        except urllib.error.URLError:
+            time.sleep(10 * (attempt + 1))
+    raise RuntimeError(f"GitHub API {method} {path} kept failing")
+
+
+_BASE = {}
+
+
+def baseSha():
+    if "sha" not in _BASE:
+        _, data = _api("GET", "/commits/HEAD")
+        _BASE["sha"] = data["sha"]
+    return _BASE["sha"]
+
+
+def createTag(name, message):
+    """True when this call created refs/tags/<name>; False when it existed (someone else holds it)."""
+    status, tag = _api(
+        "POST",
+        "/git/tags",
+        {
+            "tag": name,
+            "message": message,
+            "object": baseSha(),
+            "type": "commit",
+            "tagger": {
+                "name": "label-queue",
+                "email": "label-queue@users.noreply.github.com",
+                "date": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            },
+        },
+    )
+    if status >= 300:
+        raise RuntimeError(f"cannot create tag object {name}: {status}")
+    status, _ = _api("POST", "/git/refs", {"ref": f"refs/tags/{name}", "sha": tag["sha"]})
+    return status == 201
+
+
+def claimAge(name):
+    status, ref = _api("GET", f"/git/ref/tags/{name}")
+    if status >= 300:
+        return 0.0
+    _, tag = _api("GET", f"/git/tags/{ref['object']['sha']}")
+    when = datetime.strptime(tag["tagger"]["date"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+    return (datetime.now(UTC) - when).total_seconds()
+
+
+# ---------- worker ----------
+
+
+def pickUnit(machine, slot, configs, stages, rng):
+    """Claim one unit of the current stage; returns (cfg_id, file name, attempt) or None, or 'done'."""
+    claims, results = parseRefs(listRefs())
+    stage, _ = currentStage(configs, stages, results)
+    if stage is None:
+        return "done"
+    _, kept, names = stage
+    if not Path(os.environ.get("SPARROW_BIN", "")).is_file():  # no CLI here: leave chain/split to others
+        cli = {c["id"] for c in configs if c["needs_cli"]}
+        kept = [c for c in kept if c not in cli]
+    free = [(c, f) for c in kept for f in names if (c, Path(f).stem) not in claims]
+    rng.shuffle(free)
+    for c, f in free[:30]:
+        if createTag(f"lq/{c}/{Path(f).stem}/a0", f"{machine} slot {slot}"):
+            return c, f, 0
+    if free:
+        return None  # others took them first: look again
+    limit = stages["time_limit"] + STALE_S
+    stuck = [(c, f) for c in kept for f in names if (c, Path(f).stem) in claims and (c, Path(f).stem) not in results]
+    rng.shuffle(stuck)
+    for c, f in stuck[:10]:
+        k = claims[(c, Path(f).stem)]
+        if claimAge(f"lq/{c}/{Path(f).stem}/a{k}") > limit and createTag(
+            f"lq/{c}/{Path(f).stem}/a{k + 1}", f"{machine} slot {slot} retakes a{k}"
+        ):
+            return c, f, k + 1
+    return None
+
+
+def runUnit(args, slot, cfg, name, attempt):
+    from nesting_core.bench import _appendRow, gitCommit, hostInfo, safeRunOne
+    from nesting_core.engine import ENGINE_VERSION
+    from nesting_core.strategies import getStrategy
+
+    stem = Path(name).stem
+    strategy = getStrategy(cfg["strategy"])
+    out_dir = Path(args.out) / args.machine
+    os.environ["BENCH_SAVE_DIR"] = str(out_dir / "solutions" / cfg["id"])
+    time_limit = args.time_limit
+    result = safeRunOne(Path(args.data) / name, cfg["strategy"], time_limit, dict(cfg["options"]))
+    claims, _ = parseRefs(listRefs())
+    if claims.get((cfg["id"], stem), attempt) > attempt:
+        print(f"{cfg['id']} {name}: a later attempt took this unit; result dropped", flush=True)
+        return
+    row = {
+        "label_cfg": cfg["id"],
+        "label_machine": args.machine,
+        "attempt": attempt,
+        "engine_version": ENGINE_VERSION,
+        "strategy": cfg["strategy"],
+        "strategy_version": strategy.STRATEGY_VERSION,
+        "git_commit": gitCommit(),
+        "run_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "options": json.dumps(cfg["options"], sort_keys=True),
+        "tag": cfg["tag"],
+        "time_limit": time_limit,
+        "workers": 1,
+        **hostInfo(),
+        **result,
+    }
+    csv_path = out_dir / f"slot{slot}" / f"{cfg['id']}_e{ENGINE_VERSION}_s{strategy.STRATEGY_VERSION}.csv"
+    csv_path.parent.mkdir(parents=True, exist_ok=True)
+    _appendRow(csv_path, row)
+    valid = "1" if row["valid"] in (True, "True") else "0"
+    createTag(
+        f"ld/{cfg['id']}/{stem}/{row['n']}-{row['n_max']}-{valid}-{int(float(row['time_s']))}-{args.machine}",
+        json.dumps({k: row[k] for k in ("n", "n_max", "valid", "time_s", "WA", "host", "cpu_count", "git_commit")}),
+    )
+    print(f"{cfg['id']} {name} valid={row['valid']} n={row['n']}/{row['n_max']} {row['time_s']} s", flush=True)
+
+
+def workSlot(args, slot):
+    configs, stages = loadSetup()
+    args.time_limit = stages["time_limit"]
+    by_id = {c["id"]: c for c in configs}
+    rng = random.Random(f"{args.machine}/{slot}/{time.time()}")
+    started = time.perf_counter()
+    while True:
+        if time.perf_counter() - started + args.time_limit + MARGIN_S > args.max_hours * 3600:
+            print("stop: machine time is used up", flush=True)
+            return
+        got = pickUnit(args.machine, slot, configs, stages, rng)
+        if got == "done":
+            print("all stages are done", flush=True)
+            return
+        if got is None:
+            time.sleep(WAIT_S + rng.uniform(0, 30))  # stage tail: wait for others, or for a stale claim
+            continue
+        cfg_id, name, attempt = got
+        if by_id[cfg_id]["needs_cli"] and not Path(os.environ.get("SPARROW_BIN", "")).is_file():
+            raise SystemExit("this machine has no sparrow CLI (env SPARROW_BIN) but claimed a chain/split unit")
+        print(f"slot {slot}: run {cfg_id} {name} (attempt {attempt})", flush=True)
+        runUnit(args, slot, by_id[cfg_id], name, attempt)
+
+
+def work(args):
+    if not args.machine.replace("_", "").isalnum():
+        raise SystemExit("machine name: letters, digits and _ only")
+    cores = os.cpu_count() or 1
+    slots = args.slots or max(cores // CORES_PER_SLOT, 1)
+    if cores < CORES_PER_SLOT and not args.allow_small:
+        raise SystemExit(f"{cores} cores: results would not be comparable (needs {CORES_PER_SLOT}); not running")
+    if args.slot is not None:
+        os.environ["NESTING_CPUS"] = str(CORES_PER_SLOT)
+        os.environ["BENCH_HOST"] = args.machine
+        workSlot(args, args.slot)
+        return
+    print(f"{args.machine}: {cores} cores -> {slots} slots of {CORES_PER_SLOT}", flush=True)
+    procs = [subprocess.Popen([sys.executable, __file__, *sys.argv[1:], "--slot", str(j)]) for j in range(slots)]
+    sys.exit(max(p.wait() for p in procs))
+
+
+def allDone():
+    configs, stages = loadSetup()
+    return currentStage(configs, stages, parseRefs(listRefs())[1])[0] is None
+
+
+def status(_args):
+    configs, stages = loadSetup()
+    claims, results = parseRefs(listRefs())
+    stage, history = currentStage(configs, stages, results)
+    for k, kept in enumerate(history):
+        print(f"stage {k + 1} done; ranking: {' '.join(kept[: stages['stages'][k]['configs']])}")
+    if stage is None:
+        print("all stages done")
+        return
+    k, kept, names = stage
+    units = [(c, Path(f).stem) for c in kept for f in names]
+    done = sum(u in results for u in units)
+    running = sum(u in claims and u not in results for u in units)
+    print(f"stage {k + 1}: {len(kept)} configs x {len(names)} files = {len(units)} units; done {done}, running {running}")
+    machines = sorted({r["machine"] for r in results.values()})
+    print(f"machines that reported: {len(machines)}; units done overall: {len(results)}")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    w = sub.add_parser("work")
+    w.add_argument("--machine", required=True, help="unique name of this machine, e.g. kaggle_a_03")
+    w.add_argument("--data", default=str(ROOT / "data" / "raw" / "train"))
+    w.add_argument("--out", default=str(ROOT / "results" / "labels"))
+    w.add_argument("--max-hours", type=float, default=1e6)
+    w.add_argument("--slots", type=int, default=0, help="0 = cores / 4")
+    w.add_argument("--allow-small", action="store_true")
+    w.add_argument("--slot", type=int, default=None, help="internal")
+    sub.add_parser("status")
+    args = parser.parse_args()
+    (work if args.cmd == "work" else status)(args)
+
+
+if __name__ == "__main__":
+    main()

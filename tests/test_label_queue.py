@@ -1,0 +1,36 @@
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+
+import label_queue as q  # noqa: E402
+
+
+def setup(n_cfg=4):
+    configs = [{"id": f"c{i}"} for i in range(n_cfg)]
+    stages = {
+        "time_limit": 10,
+        "stages": [
+            {"configs": 4, "names": ["a.json", "b.json"]},
+            {"configs": 2, "names": ["a.json", "b.json", "c.json"]},
+        ],
+    }
+    return configs, stages
+
+
+def testStagesReuseEarlierUnitsAndKeepTheBest():
+    configs, stages = setup()
+    st, _ = q.currentStage(configs, stages, {})
+    assert st[0] == 0 and len(st[1]) * len(st[2]) == 8
+    refs = [f"ld/c{i}/{f}/{n}-10-1-5-m1" for i, n in enumerate([5, 9, 7, 9]) for f in ("a", "b")]
+    claims, results = q.parseRefs(refs)
+    st, hist = q.currentStage(configs, stages, results)
+    assert st[0] == 1 and st[1] == ["c1", "c3"]
+    left = [(c, f) for c in st[1] for f in st[2] if (c, f[:-5]) not in results]
+    assert left == [("c1", "c.json"), ("c3", "c.json")]
+
+
+def testClaimsKeepTheHighestAttemptAndFirstResult():
+    claims, results = q.parseRefs(["lq/c1/a/a0", "lq/c1/a/a1", "ld/c1/a/3-4-0-2-x_y"])
+    assert claims[("c1", "a")] == 1
+    assert results[("c1", "a")] == {"n": 3, "n_max": 4, "valid": False, "time_s": 2, "machine": "x_y"}

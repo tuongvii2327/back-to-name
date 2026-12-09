@@ -1,5 +1,5 @@
 {
- "note": "Configs with n/n_max >= 0.8 on configs/hard9.txt (one entry per distinct config; old code versions are rerun with the current code). Order = priority.",
+ "note": "40 configs with n/n_max >= 0.8 on configs/hard9.txt (one per distinct config; old code versions rerun with the current code). Order = tie-break order. Every stage runs them with stages.json time_limit.",
  "configs": [
   {
    "id": "c01",

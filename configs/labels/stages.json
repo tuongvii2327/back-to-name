@@ -1,0 +1,22 @@
+{
+ "note": "Successive halving: stage k runs the configs kept from stage k-1 on its files; keep = how many go on (ranked by sum n / sum n_max, then mean time, then config order). Files are nested, so a (config, file) unit done in an earlier stage is reused, never run again.",
+ "time_limit": 3600,
+ "stages": [
+  {
+   "files": "configs/eval20.txt",
+   "configs": 40
+  },
+  {
+   "files": "configs/eval100.txt",
+   "configs": 20
+  },
+  {
+   "files": "configs/eval500.txt",
+   "configs": 10
+  },
+  {
+   "files": "configs/labels/files1000.txt",
+   "configs": 5
+  }
+ ]
+}

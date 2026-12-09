@@ -2,13 +2,12 @@
 
     uv run python scripts/label_collect.py results/labels other_folder ... [--out results/labels_best.csv]
 
-Prints done units per config and per machine; a unit found on two machines is reported (it must not happen).
+Prints done units per config; a unit found on two machines is reported (the queue makes it impossible).
 Writes one row per file: best n, the configs reaching it, and n of every config (for strategy-choice labels).
 """
 
 import argparse
 import csv
-import json
 from collections import defaultdict
 from pathlib import Path
 
@@ -20,8 +19,6 @@ def main(argv=None):
     parser.add_argument("folders", nargs="+")
     parser.add_argument("--out", default=str(ROOT / "results" / "labels_best.csv"))
     args = parser.parse_args(argv)
-    plan = json.loads((ROOT / "configs/labels/plan.json").read_text(encoding="utf-8"))
-    owner = {u: m for m, us in plan["units"].items() for u in us}
     rows, where = {}, defaultdict(set)
     for folder in args.folders:
         for path in Path(folder).rglob("*.csv"):
@@ -33,11 +30,7 @@ def main(argv=None):
                     where[key].add(row["label_machine"])
                     rows.setdefault(key, row)
     dup = {k: v for k, v in where.items() if len(v) > 1}
-    wrong = {k: v for k, v in where.items() if owner.get(f"{k[0]}|{k[1]}") not in v}
-    print(
-        f"units done: {len(rows)} / {len(owner)} of plan {plan['version']}; duplicates: {len(dup)}; "
-        f"not the planned machine: {len(wrong)}"
-    )
+    print(f"units done: {len(rows)}; on two machines (must be 0): {len(dup)}")
     for k, v in list(dup.items())[:10]:
         print("  DUPLICATE", k, sorted(v))
     per_cfg = defaultdict(lambda: [0, 0, 0])
