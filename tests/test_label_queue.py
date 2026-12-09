@@ -34,3 +34,9 @@ def testClaimsKeepTheHighestAttemptAndFirstResult():
     claims, results = q.parseRefs(["lq/c1/a/a0", "lq/c1/a/a1", "ld/c1/a/3-4-0-2-x_y"])
     assert claims[("c1", "a")] == 1
     assert results[("c1", "a")] == {"n": 3, "n_max": 4, "valid": False, "time_s": 2, "machine": "x_y"}
+
+
+def testExtraUnitsSkipUnknownConfigs():
+    configs, stages = setup()
+    stages["extra"] = [{"only": ["c1", "c9"], "names": ["h.json", "k.json"]}]
+    assert q.extraUnits(configs, stages) == [("c1", "h.json"), ("c1", "k.json")]

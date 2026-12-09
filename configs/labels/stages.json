@@ -29,5 +29,17 @@
     "c37"
    ]
   }
+ ],
+ "extra": [
+  {
+   "files": "configs/hard9.txt",
+   "only": [
+    "c41",
+    "c42",
+    "c43",
+    "c44"
+   ],
+   "note": "BLF/NFP engine + GA/SA at 3600 s on hard9, run beside the current stage"
+  }
  ]
 }

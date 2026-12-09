@@ -59,7 +59,8 @@ def _setupFile(rel):
 def loadSetup():
     configs = json.loads(_setupFile("configs/labels/configs.json"))["configs"]
     stages = json.loads(_setupFile("configs/labels/stages.json"))
-    for s in stages["stages"]:
+    stages.setdefault("extra", [])
+    for s in stages["stages"] + stages["extra"]:
         s["names"] = [n.strip() for n in (ROOT / s["files"]).read_text(encoding="utf-8").split() if n.strip()]
     return configs, stages
 
@@ -113,6 +114,12 @@ def currentStage(configs, stages, results):
         kept = rank(kept, stage["names"], results, order)
         history.append(kept)
     return None, history
+
+
+def extraUnits(configs, stages):
+    """Units of the side runs (stages.json "extra"): run beside the current stage, first come."""
+    ids = {c["id"] for c in configs}
+    return [(c, f) for e in stages["extra"] for c in e["only"] if c in ids for f in e["names"]]
 
 
 # ---------- GitHub tags ----------
@@ -214,21 +221,26 @@ def pickUnit(machine, slot, configs, stages, rng):
     """Claim one unit of the current stage; returns (cfg_id, file name, attempt) or None, or 'done'."""
     claims, results = parseRefs(listRefs())
     stage, _ = currentStage(configs, stages, results)
-    if stage is None:
+    extra = [u for u in extraUnits(configs, stages) if (u[0], Path(u[1]).stem) not in results]
+    if stage is None and not extra:
         return "done"
-    _, kept, names = stage
+    units = [(c, f) for c in stage[1] for f in stage[2]] if stage else []
     if not Path(os.environ.get("SPARROW_BIN", "")).is_file():  # no CLI here: leave chain/split to others
         cli = {c["id"] for c in configs if c["needs_cli"]}
-        kept = [c for c in kept if c not in cli]
-    free = [(c, f) for c in kept for f in names if (c, Path(f).stem) not in claims]
+        units = [u for u in units if u[0] not in cli]
+        extra = [u for u in extra if u[0] not in cli]
+    free_extra = [u for u in extra if (u[0], Path(u[1]).stem) not in claims]
+    free = [u for u in units if (u[0], Path(u[1]).stem) not in claims and u not in free_extra]
+    rng.shuffle(free_extra)
     rng.shuffle(free)
+    free = free_extra + free  # side runs first: they are few
     for c, f in free[:30]:
         if createTag(f"lq/{c}/{Path(f).stem}/a0", f"{machine} slot {slot}"):
             return c, f, 0
     if free:
         return None  # others took them first: look again
     limit = stages["time_limit"] + STALE_S
-    stuck = [(c, f) for c in kept for f in names if (c, Path(f).stem) in claims and (c, Path(f).stem) not in results]
+    stuck = [(c, f) for c, f in extra + units if (c, Path(f).stem) in claims and (c, Path(f).stem) not in results]
     rng.shuffle(stuck)
     for c, f in stuck[:10]:
         k = claims[(c, Path(f).stem)]
@@ -326,13 +338,26 @@ def work(args):
 
 def allDone():
     configs, stages = loadSetup()
-    return currentStage(configs, stages, parseRefs(listRefs())[1])[0] is None
+    results = parseRefs(listRefs())[1]
+    extra_left = any((c, Path(f).stem) not in results for c, f in extraUnits(configs, stages))
+    return currentStage(configs, stages, results)[0] is None and not extra_left
 
 
 def status(_args):
     configs, stages = loadSetup()
     claims, results = parseRefs(listRefs())
     stage, history = currentStage(configs, stages, results)
+    extra = [(c, Path(f).stem) for c, f in extraUnits(configs, stages)]
+    if extra:
+        done = sum(u in results for u in extra)
+        running = sum(u in claims and u not in results for u in extra)
+        print(f"extra: {len(extra)} units; done {done}, running {running}")
+        for c in dict.fromkeys(c for c, _ in extra):
+            rows = [results[u] for u in extra if u[0] == c and u in results]
+            if rows:
+                n = sum(r["n"] for r in rows if r["valid"])
+                m = sum(r["n_max"] for r in rows)
+                print(f"  {c}: {len(rows)} files, n/n_max {n}/{m} = {n / m:.4f}")
     for k, kept in enumerate(history):
         print(f"stage {k + 1} done; ranking: {' '.join(kept[: stages['stages'][k]['configs']])}")
     if stage is None:

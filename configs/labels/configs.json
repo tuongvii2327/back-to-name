@@ -544,6 +544,56 @@
    "time_limit": 3600,
    "hard9_run": 48129356823,
    "needs_cli": true
+  },
+  {
+   "id": "c41",
+   "tag": "hybrid_sa_3600",
+   "hard9": null,
+   "strategy": "hybrid",
+   "options": {
+    "optimizer": "sa"
+   },
+   "time_limit": 3600,
+   "hard9_run": null,
+   "needs_cli": false
+  },
+  {
+   "id": "c42",
+   "tag": "tilingA_ga_3600",
+   "hard9": null,
+   "strategy": "tiling_a",
+   "options": {
+    "optimizer": "ga"
+   },
+   "time_limit": 3600,
+   "hard9_run": null,
+   "needs_cli": false
+  },
+  {
+   "id": "c43",
+   "tag": "greedyB_nfp_sa_3600",
+   "hard9": null,
+   "strategy": "greedy_b",
+   "options": {
+    "engine": "nfp",
+    "optimizer": "sa"
+   },
+   "time_limit": 3600,
+   "hard9_run": null,
+   "needs_cli": false
+  },
+  {
+   "id": "c44",
+   "tag": "greedyB_blf_ga_3600",
+   "hard9": null,
+   "strategy": "greedy_b",
+   "options": {
+    "engine": "blf",
+    "optimizer": "ga"
+   },
+   "time_limit": 3600,
+   "hard9_run": null,
+   "needs_cli": false
   }
  ]
 }

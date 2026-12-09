@@ -62,6 +62,10 @@ os.environ["LABEL_TOKEN"] = UserSecretsClient().get_secret("LABEL_TOKEN")
 
 Kaggle: chạy bằng Save Version (nền 12 h), output giữ bố cục. Phiên mới không cần resume: hàng đợi biết việc đã xong.
 
+## Chạy phụ (`extra` trong `stages.json`)
+
+Các tổ hợp trong `extra` chạy song song với vòng hiện tại, máy ưu tiên nhận trước vì ít lượt. Hiện có c41–c44 trên hard9, 3600 s: engine BLF/NFP của mình cộng GA/SA (hybrid+SA, tiling_a+GA, greedy_b NFP+SA, greedy_b BLF+GA), để so với nhánh sparrow ở cùng thời gian. Chỉ máy chạy code mới (vòng GitHub kế tiếp, máy khởi động lại) mới nhận lượt `extra`.
+
 ## Trạng thái
 
 - 2026-12-09 11:38 UTC: vòng eval20 với 22 tổ hợp chọn tay (c01 c04 c06 c07 c11 c14 c16 c17 c18 c19 c20 c23 c24 c25 c27 c29 c31 c32 c33 c35 c36 c37), 440 đơn vị, 60′/file. Sau vòng này người dùng chọn 5–7 tổ hợp cho vòng sau.
