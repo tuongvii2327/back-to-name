@@ -61,7 +61,7 @@ def loadSetup():
     stages = json.loads(_setupFile("configs/labels/stages.json"))
     stages.setdefault("extra", [])
     for s in stages["stages"] + stages["extra"]:
-        s["names"] = [n.strip() for n in (ROOT / s["files"]).read_text(encoding="utf-8").split() if n.strip()]
+        s["names"] = [n.strip() for n in _setupFile(s["files"]).split() if n.strip()]  # from GitHub too
     return configs, stages
 
 
