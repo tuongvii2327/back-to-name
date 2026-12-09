@@ -7,6 +7,7 @@ with many angles. n fits when every piece found a place; n is searched like `str
 Options:
     big_frac    pieces with area >= big_frac * largest are "big"
     big_step    rotation step of the big pieces for sparrow (180 = only 0 / 180 deg)
+    scorer      engine scorer for the small pieces ("hug" = hug the neighbours)
     start_ratio first n = start_ratio * n_max
 """
 
@@ -22,7 +23,7 @@ STRATEGY_NAME = "rows"
 STRATEGY_VERSION = "001"  # bump when the results of this strategy change
 
 
-def _attempt(problem, n, seconds, big, big_step, seed, deadline):
+def _attempt(problem, n, seconds, big, big_step, seed, deadline, scorer="bottom_left"):
     units = [u for u in makeUnits(problem) if u[2][0][0] in big]
     width, poses = packSets(problem, n, seconds, seed, angle_step=big_step, units=units)
     if width > problem.L:
@@ -34,18 +35,20 @@ def _attempt(problem, n, seconds, big, big_step, seed, deadline):
         counters[t] = k + 1
         placed.append((t, k // problem.types[t].quantity, th, c))
     layout = layoutFromPoses(problem, placed)
+    from ..engine import SCORERS
+
     dense = denseAngles(problem)
     small = sorted((t for t in range(len(problem.types)) if t not in big), key=lambda t: -problem.types[t].area)
     for t in small:
         for k in range(problem.types[t].quantity * n):
             if time.perf_counter() > deadline:
                 return None, width
-            if layout.place(t, k // problem.types[t].quantity, angles=dense[t]) is None:
+            if layout.place(t, k // problem.types[t].quantity, angles=dense[t], scorer=SCORERS[scorer]) is None:
                 return None, width
     return layout, width
 
 
-def solve(problem, deadline, big_frac=0.4, big_step=180, start_ratio=0.8, tries=4, seed=0):
+def solve(problem, deadline, big_frac=0.4, big_step=180, start_ratio=0.8, tries=4, scorer="bottom_left", seed=0):
     from . import getStrategy
 
     t0 = time.perf_counter()
@@ -62,7 +65,7 @@ def solve(problem, deadline, big_frac=0.4, big_step=180, start_ratio=0.8, tries=
         if n > problem.n_max or left < 10:
             break
         share = left / (tries - k)
-        layout, width = _attempt(problem, n, share * 0.5, big, big_step, seed + k, time.perf_counter() + share)
+        layout, width = _attempt(problem, n, share * 0.5, big, big_step, seed + k, time.perf_counter() + share, scorer)
         ok = False
         if layout is not None:
             ok, got = _valid(problem, layout, raw)

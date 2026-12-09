@@ -17,6 +17,7 @@ STRATEGY_MODULES = {
     "split": "split",
     "tile": "tile",
     "rows": "rows",
+    "layered": "layered",
 }
 
 
