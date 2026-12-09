@@ -11,3 +11,9 @@ d thử từ nhỏ đến lớn, dừng ở n đầu tiên vừa.
 
 | Run | Cấu hình | n/n_max |
 |---|---|---|
+| 48274161904 | layered, bottom_left | 0,7951 (163) → bỏ (< 0,8) |
+| 48274170295 | layered, hug | 0,7902 (162) → bỏ (130 đạt 38 bằng kỷ lục) |
+| 48274176627 | layered, nhiều góc | 0,7854 (161) → bỏ |
+| 48274183254 | rows big 0.25/90°, hug | 0,8341 (171) |
+
+Kết luận: đặt tham lam từng mảnh (engine NFP) thua sparrow ~10 bộ; xếp theo lớp không bù được. rows + hug không hơn rows.
