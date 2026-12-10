@@ -1,5 +1,5 @@
 {
- "note": "Stage 1: 22 configs on eval20 (c41-c44 dropped: NFP combos, about 0.78 on the files they finished). Stage 2: 12 picked configs on eval40 (adds 20 files). Then the best 7 of eval40 (top 6 plus c33, tied on n with c11/c14) go on to eval60 and the best 4 to eval80, the last stage (ranking = sum n / sum n_max over all files of the stage, then mean time). Files are nested (eval20 < 40 < 60 < 80), a done unit is never rerun. When a stage has no free unit left, machines start the next stage for the provisional top configs.",
+ "note": "Stage 1: 22 configs on eval20 (c41-c44 dropped: NFP combos, about 0.78 on the files they finished). Stage 2: 12 picked configs on eval40 (adds 20 files). Then the best 7 of eval40 (top 6 plus c33, tied on n with c11/c14) run eval60, the last stage for now: eval80 waits for the user's review of eval60. Files are nested (eval20 < 40 < 60 < 80), a done unit is never rerun.",
  "time_limit": 3600,
  "stages": [
   {
@@ -57,10 +57,6 @@
     "c11",
     "c33"
    ]
-  },
-  {
-   "files": "configs/eval80.txt",
-   "configs": 4
   }
  ]
 }
