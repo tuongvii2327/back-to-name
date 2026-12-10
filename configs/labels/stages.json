@@ -1,5 +1,5 @@
 {
- "note": "Stage 1: 22 configs on eval20 (c41-c44 dropped: NFP combos, about 0.78 on the files they finished). Stage 2: 12 picked configs on eval40 (adds 20 files). Then the best 7 of eval40 (top 6 plus c33, tied on n with c11/c14) run eval60, the last stage for now: eval80 waits for the user's review of eval60. Files are nested (eval20 < 40 < 60 < 80), a done unit is never rerun.",
+ "note": "Stage 1: 22 configs on eval20 (c41-c44 dropped: NFP combos, about 0.78 on the files they finished). Stage 2: 12 picked configs on eval40 (adds 20 files). Then the best 7 of eval40 (top 6 plus c33, tied on n with c11/c14) run eval60, the last stage for now: eval80 waits for the user's review of eval60. Files are nested (eval20 < 40 < 60 < 80), a done unit is never rerun. Stage 4: label run, c24 on all 1000 training files (60 min each); results carry the full layout (poses_gz).",
  "time_limit": 3600,
  "stages": [
   {
@@ -56,6 +56,12 @@
     "c14",
     "c11",
     "c33"
+   ]
+  },
+  {
+   "files": "configs/train1000.txt",
+   "only": [
+    "c24"
    ]
   }
  ]
