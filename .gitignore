@@ -57,3 +57,7 @@ results/race_logs/
 results/race_staging/
 race_git/
 results/.tag_cache/
+
+# AI training: generated tables and run outputs stay local (metrics/config of chosen runs may be force-added)
+data/ai/
+ml/ai/runs/
