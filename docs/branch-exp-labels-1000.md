@@ -82,3 +82,10 @@ Các tổ hợp trong `extra` (nếu có) chạy song song với vòng hiện t�
 | 48280309410, 48283762681, 48287138734 | plan tĩnh cũ, đã huỷ |
 | 48289306114 | hàng đợi 40 tổ hợp, huỷ khi đổi sang 22 (claim đã gỡ) |
 | 48293458689 | gh_main vòng 1, eval20 × 22 |
+
+## Sơ đồ xếp đi cùng kết quả
+
+Từ commit này, mỗi kết quả hợp lệ ghi luôn sơ đồ (poses, nén gzip + base64, khoảng 4–9 KB) vào nội dung tag `ld/...` (trường `poses_gz`).
+Gom lại mọi sơ đồ, không cần máy đã chạy: `uv run python scripts/label_poses.py --out data/labels/poses [--configs c24]`.
+Kết quả chạy trước thay đổi này chỉ có n; sơ đồ của chúng nằm ở `<out>/<máy>/solutions/` trên từng máy.
+Máy đang chạy dùng code lúc khởi động, nên phải khởi động lại để có tính năng này.

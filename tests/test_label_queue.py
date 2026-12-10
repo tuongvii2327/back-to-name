@@ -51,3 +51,11 @@ def testAheadUnitsUseTheProvisionalBest():
     ahead = q.aheadUnits(configs, stages, results, stage)
     assert sorted({c for c, _ in ahead}) == ["c1", "c3"]
     assert ("c1", "a.json") not in ahead and ("c1", "c.json") in ahead
+
+
+def testPosesPackRoundTrip(tmp_path):
+    poses = [[0, 0, 90.0, [1.25, 2.5]], [3, 1, 270.0, [100.123456, 7.0]]]
+    path = tmp_path / "s_n2.json"
+    path.write_text(q.json.dumps({"poses": poses}), encoding="utf-8")
+    assert q.unpackPoses(q.packPoses(path)) == poses
+    assert q.packPoses(tmp_path / "missing.json") is None

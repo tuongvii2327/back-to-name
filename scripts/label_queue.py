@@ -18,10 +18,13 @@ LABEL_TOKEN (or GITHUB_TOKEN) with contents write on REPO.
 
 Every slot runs with NESTING_CPUS = 4, so a result does not depend on which machine ran it.
 Rows go to <out>/<machine>/slot<j>/<config>_e<engine>_s<strategy>.csv, valid solutions with poses to
-<out>/<machine>/solutions/<config>/.
+<out>/<machine>/solutions/<config>/; the poses of a valid result also go, gzip + base64, into the ld tag message
+(field poses_gz), so `scripts/label_poses.py` can rebuild every layout from the tags alone.
 """
 
 import argparse
+import base64
+import gzip
 import json
 import os
 import random
@@ -300,6 +303,20 @@ def _retakeStale(machine, slot, stages, claims, results, units, rng):
     return None
 
 
+def packPoses(path):
+    """Poses [type, set, angle, [x, y]] of a saved solution as gzip + base64 text, or None when it is missing."""
+    try:
+        poses = json.loads(Path(path).read_text(encoding="utf-8"))["poses"]
+    except (OSError, ValueError, KeyError):
+        return None
+    small = [[t, s, round(a, 6), [round(x, 6), round(y, 6)]] for t, s, a, (x, y) in poses]
+    return base64.b64encode(gzip.compress(json.dumps(small, separators=(",", ":")).encode())).decode()
+
+
+def unpackPoses(text):
+    return json.loads(gzip.decompress(base64.b64decode(text)))
+
+
 def runUnit(args, slot, cfg, name, attempt):
     from nesting_core.bench import _appendRow, gitCommit, hostInfo, safeRunOne
     from nesting_core.engine import ENGINE_VERSION
@@ -335,9 +352,13 @@ def runUnit(args, slot, cfg, name, attempt):
     csv_path.parent.mkdir(parents=True, exist_ok=True)
     _appendRow(csv_path, row)
     valid = "1" if row["valid"] in (True, "True") else "0"
+    info = {k: row[k] for k in ("n", "n_max", "valid", "time_s", "WA", "host", "cpu_count", "git_commit")}
+    poses = packPoses(Path(os.environ["BENCH_SAVE_DIR"]) / f"{stem}_n{row['n']}.json") if valid == "1" else None
+    if poses:
+        info["poses_gz"] = poses  # the layout travels with the result, so no machine keeps the only copy
     createTag(
         f"ld/{cfg['id']}/{stem}/{row['n']}-{row['n_max']}-{valid}-{int(float(row['time_s']))}-{args.machine}",
-        json.dumps({k: row[k] for k in ("n", "n_max", "valid", "time_s", "WA", "host", "cpu_count", "git_commit")}),
+        json.dumps(info),
     )
     print(f"{cfg['id']} {name} valid={row['valid']} n={row['n']}/{row['n_max']} {row['time_s']} s", flush=True)
 
