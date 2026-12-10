@@ -309,8 +309,8 @@ def packPoses(path):
         poses = json.loads(Path(path).read_text(encoding="utf-8"))["poses"]
     except (OSError, ValueError, KeyError):
         return None
-    small = [[t, s, round(a, 6), [round(x, 6), round(y, 6)]] for t, s, a, (x, y) in poses]
-    return base64.b64encode(gzip.compress(json.dumps(small, separators=(",", ":")).encode())).decode()
+    exact = [[t, s, a, [x, y]] for t, s, a, (x, y) in poses]  # full precision: layouts must rebuild exactly
+    return base64.b64encode(gzip.compress(json.dumps(exact, separators=(",", ":")).encode())).decode()
 
 
 def unpackPoses(text):
