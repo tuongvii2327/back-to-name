@@ -749,6 +749,21 @@
    "time_limit": 3600,
    "hard9_run": null,
    "needs_cli": false
+  },
+  {
+   "id": "c24p",
+   "tag": "prebuf1200_poses",
+   "hard9": null,
+   "strategy": "strip",
+   "options": {
+    "angle_step": 90,
+    "tries": 3,
+    "prebuffer": true
+   },
+   "time_limit": 1200,
+   "hard9_run": null,
+   "needs_cli": false,
+   "note": "same as c24; reruns the 60 eval60 files only to get their layouts (poses_gz)"
   }
  ]
 }
