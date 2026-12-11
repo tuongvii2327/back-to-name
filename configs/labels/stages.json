@@ -1,5 +1,5 @@
 {
- "note": "Stage 1: 22 configs on eval20 (c41-c44 dropped: NFP combos, about 0.78 on the files they finished). Stage 2: 12 picked configs on eval40 (adds 20 files). Then the best 7 of eval40 (top 6 plus c33, tied on n with c11/c14) run eval60, the last stage for now: eval80 waits for the user's review of eval60. Files are nested (eval20 < 40 < 60 < 80), a done unit is never rerun. Stage 4: label run, c24 on all 1000 training files (60 min each); results carry the full layout (poses_gz). The eval60 stage was taken out of the queue when the label run began (its results stay in the tags and in data/label_results/), so a stale eval60 claim is never run again. Stage 4: c24p (= c24) reruns the 60 eval60 files, whose c24 results have no layout; it starts when stage 3 has no free unit left. Stage 5: the 6 fast configs f* (110 s each, field run_s) on the 1000 training files, input of the strategy model.",
+ "note": "Stage 1: 22 configs on eval20 (c41-c44 dropped: NFP combos, about 0.78 on the files they finished). Stage 2: 12 picked configs on eval40 (adds 20 files). Then the best 7 of eval40 (top 6 plus c33, tied on n with c11/c14) run eval60, the last stage for now: eval80 waits for the user's review of eval60. Files are nested (eval20 < 40 < 60 < 80), a done unit is never rerun. Stage 4: label run, c24 on all 1000 training files (60 min each); results carry the full layout (poses_gz). The eval60 stage was taken out of the queue when the label run began (its results stay in the tags and in data/label_results/), so a stale eval60 claim is never run again. Stage 4: c24p (= c24) reruns the 60 eval60 files, whose c24 results have no layout; it starts when stage 3 has no free unit left. c24p also reruns 14 c24 files whose result came from the old gcp_01 worker (code before poses), so they have no layout. Ghost c24 claims of dead machines (8 files) were deleted and those files moved from stage 3 (configs/c24_files.txt = train1000 minus them) to the end, in c24p. Stage 5: the 6 fast configs f* (110 s each, field run_s) on the 1000 training files, input of the strategy model (data/ai/strategy_runs.csv).",
  "time_limit": 3600,
  "stages": [
   {
@@ -47,13 +47,13 @@
    ]
   },
   {
-   "files": "configs/train1000.txt",
+   "files": "configs/c24_files.txt",
    "only": [
     "c24"
    ]
   },
   {
-   "files": "configs/eval60.txt",
+   "files": "configs/c24p_files.txt",
    "only": [
     "c24p"
    ]

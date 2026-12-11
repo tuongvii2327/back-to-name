@@ -150,14 +150,17 @@ def extraUnits(configs, stages):
 # ---------- GitHub tags ----------
 
 
-def listRefs():
-    out = subprocess.run(
-        ["git", "ls-remote", "--tags", f"https://github.com/{REPO}.git", "refs/tags/lq/*", "refs/tags/ld/*"],
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=300,
-    ).stdout
+def listRefs(tries=30):
+    """Claim and result tag names; retries for about 1 h when the network drops (sleep, Wi-Fi)."""
+    cmd = ["git", "ls-remote", "--tags", f"https://github.com/{REPO}.git", "refs/tags/lq/*", "refs/tags/ld/*"]
+    for k in range(tries):
+        try:
+            out = subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=300).stdout
+            break
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            if k == tries - 1:
+                raise
+            time.sleep(min(30 * (k + 1), 180))
     refs = []
     for line in out.splitlines():
         name = line.split("\t")[1].removeprefix("refs/tags/")
