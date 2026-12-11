@@ -18,7 +18,7 @@ COLUMNS = PIECE_FEATURES + SET_FEATURES
 
 
 def top1Miss(y, pred, rows):
-    return float(np.mean(np.asarray(pred, dtype=str) != np.asarray(y, dtype=str)))
+    return float(np.mean(np.asarray(pred).astype(int) != np.asarray(y).astype(int)))
 
 
 def topK(model, x, y, k):
@@ -37,11 +37,11 @@ def main():
     train, hold = splitHoldout(rows)
     run_dir, log = startRun("model_angle", {**cfg, "feature_version": FEATURE_VERSION, "features": COLUMNS})
     log.info("%d piece types (%d files): %d train, %d hold-out", len(rows), len({r["file"] for r in rows}), len(train), len(hold))
-    x, y = matrix(train, COLUMNS), np.array([r["best_angle"] for r in train])
+    x, y = matrix(train, COLUMNS), np.array([int(r["best_angle"]) for r in train])
     model, best = selectAndFit(cfg, "cls", x, y, train, top1Miss, run_dir, log)
     metrics = {"best": best, "n_train": len(train), "n_holdout": len(hold)}
     if hold:
-        xh, yh = matrix(hold, COLUMNS), np.array([r["best_angle"] for r in hold])
+        xh, yh = matrix(hold, COLUMNS), np.array([int(r["best_angle"]) for r in hold])
         always = max(set(y), key=list(y).count)
         metrics["holdout"] = {
             "top1": topK(model, xh, yh, 1),

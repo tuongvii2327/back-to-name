@@ -33,7 +33,13 @@ def angleRows(stem, poses):
         total = sum(counts.values())
         row = {"file": stem, "type_index": type_index, "count": total}
         row.update({f"angle_{a}": counts.get(a, 0) / total for a in ANGLES})
-        row["best_angle"] = counts.most_common(1)[0][0]
+        # Any angle is legal, but the model only predicts the 4 grid angles:
+        # count each copy at its nearest grid angle (about 2.5% of types sit off grid).
+        snapped = Counter()
+        for a, k in counts.items():
+            snapped[int(round(a / 90.0)) % 4 * 90] += k
+        row["best_angle"] = snapped.most_common(1)[0][0]
+        row["off_grid"] = sum(k for a, k in counts.items() if a % 90) / total
         rows.append(row)
     return rows
 
