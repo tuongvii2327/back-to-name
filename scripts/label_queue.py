@@ -277,7 +277,7 @@ def pickUnit(machine, slot, configs, stages, rng):
     rng.shuffle(free_extra)
     rng.shuffle(free)
     if not free:  # stage tail: units of dead machines go before the side runs, so the stage can end
-        got = _retakeStale(machine, slot, stages, claims, results, units + extra, rng)
+        got = _retakeStale(machine, slot, configs, stages, claims, results, units + extra, rng)
         if got:
             return got
     free = free_extra + free  # side runs first: they are few
@@ -292,13 +292,19 @@ def pickUnit(machine, slot, configs, stages, rng):
     return None  # others took them first, or all is claimed: look again
 
 
-def _retakeStale(machine, slot, stages, claims, results, units, rng):
-    """Claim the next attempt of a unit whose claim is older than time_limit + STALE_S with no result."""
-    limit = stages["time_limit"] + STALE_S
+def runSeconds(cfg, stages):
+    """Time limit of one unit: the config's own run_s (fast configs) or the queue-wide time_limit."""
+    return float(cfg.get("run_s", stages["time_limit"]))
+
+
+def _retakeStale(machine, slot, configs, stages, claims, results, units, rng):
+    """Claim the next attempt of a unit whose claim is older than its time limit + stale margin with no result."""
+    run_s = {c["id"]: runSeconds(c, stages) for c in configs}
     stuck = [(c, f) for c, f in units if (c, Path(f).stem) in claims and (c, Path(f).stem) not in results]
     rng.shuffle(stuck)
     for c, f in stuck[:10]:
         k = claims[(c, Path(f).stem)]
+        limit = run_s.get(c, stages["time_limit"]) + min(STALE_S, 2 * run_s.get(c, stages["time_limit"]))
         if claimAge(f"lq/{c}/{Path(f).stem}/a{k}") > limit and createTag(
             f"lq/{c}/{Path(f).stem}/a{k + 1}", f"{machine} slot {slot} retakes a{k}"
         ):
@@ -329,7 +335,7 @@ def runUnit(args, slot, cfg, name, attempt):
     strategy = getStrategy(cfg["strategy"])
     out_dir = Path(args.out) / args.machine
     os.environ["BENCH_SAVE_DIR"] = str(out_dir / "solutions" / cfg["id"])
-    time_limit = args.time_limit
+    time_limit = cfg.get("run_s", args.time_limit)
     result = safeRunOne(Path(args.data) / name, cfg["strategy"], time_limit, dict(cfg["options"]))
     claims, _ = parseRefs(listRefs())
     if claims.get((cfg["id"], stem), attempt) > attempt:
