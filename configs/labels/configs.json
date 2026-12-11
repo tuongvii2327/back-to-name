@@ -1,5 +1,5 @@
 {
- "note": "40 configs with n/n_max >= 0.8 on configs/hard9.txt (one per distinct config; old code versions rerun with the current code). Order = tie-break order. Every stage runs them with stages.json time_limit.",
+ "note": "40 configs with n/n_max >= 0.8 on configs/hard9.txt (one per distinct config; old code versions rerun with the current code). Order = tie-break order. Every stage runs them with stages.json time_limit. f* = copies of c* run with run_s = 110 s (contest budget) for the strategy model (strategy_runs.csv).",
  "configs": [
   {
    "id": "c01",
@@ -764,6 +764,79 @@
    "hard9_run": null,
    "needs_cli": false,
    "note": "same as c24; reruns the 60 eval60 files only to get their layouts (poses_gz)"
+  },
+  {
+   "id": "f24",
+   "tag": "prebuf1200_fast",
+   "strategy": "strip",
+   "options": {
+    "angle_step": 90,
+    "tries": 3,
+    "prebuffer": true
+   },
+   "time_limit": 1200,
+   "needs_cli": false,
+   "run_s": 110
+  },
+  {
+   "id": "f11",
+   "tag": "ens14_fast",
+   "strategy": "strip",
+   "options": {
+    "angle_step": 90,
+    "tries": 3,
+    "seed": 14
+   },
+   "time_limit": 1200,
+   "needs_cli": false,
+   "run_s": 110
+  },
+  {
+   "id": "f14",
+   "tag": "t7_expl95_fast",
+   "strategy": "strip",
+   "options": {
+    "angle_step": 90,
+    "tries": 3,
+    "sp_expl_frac": 0.95
+   },
+   "time_limit": 1200,
+   "needs_cli": false,
+   "run_s": 110
+  },
+  {
+   "id": "f33",
+   "tag": "tr1200_fast",
+   "strategy": "strip",
+   "options": {
+    "transpose": true
+   },
+   "time_limit": 1200,
+   "needs_cli": false,
+   "run_s": 110
+  },
+  {
+   "id": "f04",
+   "tag": "tileB_fast",
+   "strategy": "tile",
+   "options": {
+    "ks": "4;6;8"
+   },
+   "time_limit": 3600,
+   "needs_cli": false,
+   "run_s": 110
+  },
+  {
+   "id": "f06",
+   "tag": "rowsB_fast",
+   "strategy": "rows",
+   "options": {
+    "big_frac": 0.25,
+    "big_step": 90
+   },
+   "time_limit": 1200,
+   "needs_cli": false,
+   "run_s": 110
   }
  ]
 }
