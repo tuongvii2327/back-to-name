@@ -1,5 +1,5 @@
 {
- "note": "40 configs with n/n_max >= 0.8 on configs/hard9.txt (one per distinct config; old code versions rerun with the current code). Order = tie-break order. Every stage runs them with stages.json time_limit. f* = copies of c* run with run_s = 110 s (contest budget) for the strategy model (strategy_runs.csv).",
+ "note": "40 configs with n/n_max >= 0.8 on configs/hard9.txt (one per distinct config; old code versions rerun with the current code). Order = tie-break order. Every stage runs them with stages.json time_limit. f* = copies of c* run with run_s = 110 s (contest budget) for the strategy model (strategy_runs.csv). g24 = f24 on strip s008 (deadline fix); g24t = g24 + tile start (tile_frac 0.35).",
  "configs": [
   {
    "id": "c01",
@@ -833,6 +833,33 @@
    "options": {
     "big_frac": 0.25,
     "big_step": 90
+   },
+   "time_limit": 1200,
+   "needs_cli": false,
+   "run_s": 110
+  },
+  {
+   "id": "g24",
+   "tag": "prebuf_s008",
+   "strategy": "strip",
+   "options": {
+    "angle_step": 90,
+    "tries": 3,
+    "prebuffer": true
+   },
+   "time_limit": 1200,
+   "needs_cli": false,
+   "run_s": 110
+  },
+  {
+   "id": "g24t",
+   "tag": "prebuf_s008_tile",
+   "strategy": "strip",
+   "options": {
+    "angle_step": 90,
+    "tries": 3,
+    "prebuffer": true,
+    "tile_frac": 0.35
    },
    "time_limit": 1200,
    "needs_cli": false,
