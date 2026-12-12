@@ -326,6 +326,26 @@ def unpackPoses(text):
     return json.loads(gzip.decompress(base64.b64decode(text)))
 
 
+GEN_COUNT, GEN_SEED = 3000, 0  # generated files gen_<family>_<i>.json (scripts/gen_instances.py)
+
+
+def inputPath(args, name):
+    """Train files come from --data; gen_* files are rebuilt here from the seed once (same code -> same files)."""
+    if not name.startswith("gen_"):
+        return Path(args.data) / name
+    return ROOT / "data" / "gen" / name
+
+
+def ensureGenerated(train_dir):
+    """Build data/gen once per machine, before the slots start (about 1 min)."""
+    index = ROOT / "data" / "gen" / "index.csv"
+    if index.is_file() and len(index.read_text().splitlines()) == GEN_COUNT + 1:
+        return
+    print(f"generating {GEN_COUNT} gen_* files (seed {GEN_SEED})", flush=True)
+    cmd = [sys.executable, str(ROOT / "scripts" / "gen_instances.py"), "--count", str(GEN_COUNT)]
+    subprocess.run([*cmd, "--seed", str(GEN_SEED), "--out", "data/gen", "--train", str(train_dir)], check=True)
+
+
 def runUnit(args, slot, cfg, name, attempt):
     from nesting_core.bench import _appendRow, gitCommit, hostInfo, safeRunOne
     from nesting_core.engine import ENGINE_VERSION
@@ -336,7 +356,7 @@ def runUnit(args, slot, cfg, name, attempt):
     out_dir = Path(args.out) / args.machine
     os.environ["BENCH_SAVE_DIR"] = str(out_dir / "solutions" / cfg["id"])
     time_limit = cfg.get("run_s", args.time_limit)
-    result = safeRunOne(Path(args.data) / name, cfg["strategy"], time_limit, dict(cfg["options"]))
+    result = safeRunOne(inputPath(args, name), cfg["strategy"], time_limit, dict(cfg["options"]))
     claims, _ = parseRefs(listRefs())
     if claims.get((cfg["id"], stem), attempt) > attempt:
         print(f"{cfg['id']} {name}: a later attempt took this unit; result dropped", flush=True)
@@ -410,6 +430,7 @@ def work(args):
         os.environ["BENCH_HOST"] = args.machine
         workSlot(args, args.slot)
         return
+    ensureGenerated(args.data)
     print(f"{args.machine}: {cores} cores -> {slots} slots of {CORES_PER_SLOT}", flush=True)
     procs = [subprocess.Popen([sys.executable, __file__, *sys.argv[1:], "--slot", str(j)]) for j in range(slots)]
     sys.exit(max(p.wait() for p in procs))
