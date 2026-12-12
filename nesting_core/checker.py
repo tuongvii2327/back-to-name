@@ -152,28 +152,60 @@ def _pairDistance(a, b):
     return polygonCircleDistance(poly["vertices"], circ["center"], circ["radius"])
 
 
+PREFILTER_MARGIN = 1e-5  # pairs shapely puts this much beyond the gap skip the exact numpy distance
+
+
+def _candidatePairs(order):
+    """(i, j) index pairs of order whose bboxes grown by the gap overlap (sweep over x, numpy filter on y)."""
+    box = np.array([s["bbox"] for s in order], dtype=float)
+    ends = np.searchsorted(box[:, 0], box[:, 2] + GAP, side="right")
+    left, right = [], []
+    for i in range(len(order)):
+        j0, j1 = i + 1, int(ends[i])
+        if j1 <= j0:
+            continue
+        near = box[j0:j1]
+        hits = np.nonzero((near[:, 1] <= box[i, 3] + GAP) & (near[:, 3] >= box[i, 1] - GAP))[0]
+        left.append(np.full(len(hits), i))
+        right.append(hits + j0)
+    if not left:
+        return np.zeros(0, dtype=int), np.zeros(0, dtype=int)
+    return np.concatenate(left).astype(int), np.concatenate(right).astype(int)
+
+
 def _checkGaps(shapes, errors):
-    """Sweep over x with bboxes grown by the gap, test only nearby pairs."""
+    """Every pair closer than the gap. Shapely (GEOS) measures all candidate pairs at once; a pair it finds
+    close to or below the gap is measured again with the exact numpy distance, which alone decides."""
+    import shapely
+
     order = sorted(shapes, key=lambda s: s["bbox"][0])
-    for i, a in enumerate(order):
-        ax0, ay0, ax1, ay1 = a["bbox"]
-        for b in order[i + 1 :]:
-            bx0, by0, bx1, by1 = b["bbox"]
-            if bx0 > ax1 + GAP:
-                break
-            if by0 > ay1 + GAP or by1 < ay0 - GAP:
-                continue
-            distance = _pairDistance(a, b)
-            if distance < GAP - EPS:
-                first, second = sorted((a, b), key=lambda s: s["index"])
-                _error(
-                    errors,
-                    "gap",
-                    first["set_id"],
-                    first["index"],
-                    f"distance {distance:.9f} mm < {GAP} mm to piece {second['index']}",
-                    other_index=second["index"],
-                )
+    if len(order) < 2:
+        return
+    first_idx, second_idx = _candidatePairs(order)
+    if len(first_idx) == 0:
+        return
+    geoms = [
+        shapely.Point(*s["center"]).buffer(s["radius"], 64) if s["kind"] == "circle" else shapely.Polygon(s["vertices"])
+        for s in order
+    ]
+    geoms = np.array(geoms, dtype=object)
+    rough = shapely.distance(geoms[first_idx], geoms[second_idx])
+    is_circle = np.array([s["kind"] == "circle" for s in order])
+    # circles are approximated in shapely: always measure pairs with a circle exactly
+    close = (rough < GAP + PREFILTER_MARGIN) | is_circle[first_idx] | is_circle[second_idx]
+    for i, j in zip(first_idx[close], second_idx[close], strict=True):
+        a, b = order[int(i)], order[int(j)]
+        distance = _pairDistance(a, b)
+        if distance < GAP - EPS:
+            first, second = sorted((a, b), key=lambda s: s["index"])
+            _error(
+                errors,
+                "gap",
+                first["set_id"],
+                first["index"],
+                f"distance {distance:.9f} mm < {GAP} mm to piece {second['index']}",
+                other_index=second["index"],
+            )
 
 
 def _checkSets(shapes, placements_count, piece_types, errors):

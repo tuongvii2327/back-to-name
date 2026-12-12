@@ -57,7 +57,9 @@ def solveJson(data, config, time_limit=None):
             break
         layout = getStrategy(attempt["strategy"]).solve(problem, time.perf_counter() + remaining, **attempt.get("options", {}))
         solution = {"placements": _formatNumbers(layout.toPlacements())}
-        report = check(data, solution)
+        report = layout.stats.get("check_report")  # the strategy already checked this exact output
+        if report is None or report["n"] != len({p["set_id"] for p in solution["placements"]}):
+            report = check(data, solution)
         if report["valid"]:
             return solution, report
     empty = {"placements": []}

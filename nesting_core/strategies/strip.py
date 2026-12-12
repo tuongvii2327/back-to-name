@@ -19,6 +19,7 @@ Options:
                  the fabric edge)
     pairs        pre-join pieces into near-convex pairs (nesting_core.pairing) and pack the pairs as items
     early_stop   let sparrow stop before its time is up (default False: use all of it)
+    tile_frac    share of the time for a tile start (strategy tile, blocks tile_ks); 0 = off
     transpose    pack along the 1500 mm side (strip L high) instead of along the 6000 mm side
     seed         first sparrow seed
     sp_small_step / sp_small_frac: rotation step for pieces smaller than small_frac x the largest one
@@ -27,6 +28,7 @@ Options:
 """
 
 import math
+import threading
 import time
 
 from shapely.geometry import Polygon
@@ -39,7 +41,7 @@ from .common import setCount
 from .portfolio import _rawJson, layoutFromPoses
 
 STRATEGY_NAME = "strip"
-STRATEGY_VERSION = "007"  # bump when the results of this strategy change
+STRATEGY_VERSION = "008"  # bump when the results of this strategy change
 
 HALF_GAP_MM = GAP / 2 + 3e-4  # prebuffer: outlines grown by this, sparrow separation 0
 SEPARATION_MM = GAP + 5e-4  # sparrow's minimum distance between items: a little more than the 1 mm gap
@@ -196,7 +198,36 @@ def _fillHoles(problem, layout, n, deadline, raw):
 
 def _valid(problem, layout, raw):
     report = check(raw, {"placements": _formatNumbers(layout.toPlacements())})
+    if report["valid"]:
+        layout.stats["check_report"] = report  # solve.py reuses it instead of checking the same layout again
     return report["valid"], report["n"]
+
+
+CHECK_S_PER_PIECE = 0.004  # first guess of the checker time per placed piece (gen files: 5-8 s for ~2000 pieces)
+POST_FIXED_S = 2.0  # truncate + rebuilding the layout, besides the checker
+SPARROW_OVER_S = 1.0  # sparrow runs past the seconds it is given by about this
+OVER_SAFETY = 0.6  # share of the expected overrun kept free; the hard limit (_packWithin) covers the rest
+SPARROW_OVER_PER_ITEM_S = 0.0025  # ... plus this per piece to pack (gen files: 2-5 ms per piece; adapts)
+
+
+def _packWithin(args, kwargs, hard_end):
+    """packSets in a daemon thread (spyrrow releases the GIL); None when it is not done by hard_end."""
+    out = {}
+
+    def run():
+        try:
+            out["result"] = packSets(*args, **kwargs)
+        except Exception as exc:  # noqa: BLE001 (raised again in the caller's thread)
+            out["error"] = exc
+
+    worker = threading.Thread(target=run, daemon=True)
+    worker.start()
+    worker.join(max(0.0, hard_end - time.perf_counter()))
+    if worker.is_alive():
+        return None
+    if "error" in out:
+        raise out["error"]
+    return out["result"]
 
 
 def solve(
@@ -213,6 +244,8 @@ def solve(
     pairs=False,
     prebuffer=False,
     seed=0,
+    tile_frac=0.0,
+    tile_ks="4;6;8",
     **sparrow_kw,
 ):
     """Guess n, pack, and move n by what the strip length says: n_next ~ n * L / length.
@@ -226,37 +259,62 @@ def solve(
     pack_deadline = deadline - fill_s
     best = getStrategy("greedy_b").solve(problem, t0 + min(b_frac * (deadline - t0), B_MAX_S))
     best_n = setCount(best)
+    if tile_frac > 0:  # tile start: blocks of k sets repeated along L win on files with many sets
+        tiled = getStrategy("tile").solve(problem, t0 + tile_frac * (deadline - t0), ks=tile_ks, angle_step=angle_step or 90)
+        if setCount(tiled) > best_n and _valid(problem, tiled, raw)[0]:
+            best, best_n = tiled, setCount(tiled)
     start_n = best_n
+    set_pieces = sum(t.quantity for t in problem.types)
+    check_rate = CHECK_S_PER_PIECE
+    over_rate = SPARROW_OVER_PER_ITEM_S  # largest sparrow overrun per piece seen so far
+    if best.placed:  # measure the checker on the start layout: time after each pack must cover it
+        t_check = time.perf_counter()
+        _valid(problem, best, raw)
+        check_rate = max((time.perf_counter() - t_check) / len(best.placed), 1e-4)
     limit = problem.W if transpose else problem.L
     failed = problem.n_max + 1  # smallest n that did not fit yet
     n = max(best_n + 1, math.floor(start_ratio * problem.n_max))
     k = 0
     while best_n < problem.n_max:
-        left = pack_deadline - time.perf_counter() - 2.0
-        if left < MIN_TRY_S:
-            break
         # the next n: never below best + 1; a failed n is tried again (new seed, more time) when it is the next one
         n = max(min(n, failed - 1), best_n + 1)
-        seconds = left if k >= tries - 1 else max(MIN_TRY_S, left / (tries - k))
-        length, poses = packSets(
-            problem,
-            n,
-            seconds,
-            seed + k,
-            angles,
+        post_s = POST_FIXED_S + 1.25 * check_rate * n * set_pieces  # truncate + checker after this pack
+        left = pack_deadline - time.perf_counter() - post_s
+        if left < MIN_TRY_S:
+            break
+        share = left if k >= tries - 1 else max(MIN_TRY_S, left / (tries - k))
+        items = n * set_pieces
+        over_s = OVER_SAFETY * (SPARROW_OVER_S + over_rate * items)  # sparrow overruns: ask for less
+        seconds = share - over_s
+        if seconds < MIN_TRY_S and k < tries - 1:  # too little for several tries: this one is the last
+            k = tries - 1
+            seconds = left - over_s
+        if seconds < MIN_TRY_S:
+            break
+        t_pack = time.perf_counter()
+        args = (problem, n, seconds, seed + k, angles)
+        kwargs = dict(
             angle_step=angle_step,
             transpose=transpose,
             early_stop=early_stop,
             units=units,
             prebuffer=prebuffer,
-            sparrow={k[3:]: v for k, v in sparrow_kw.items() if k.startswith("sp_")},
+            sparrow={key[3:]: v for key, v in sparrow_kw.items() if key.startswith("sp_")},
         )
+        got_pack = _packWithin(args, kwargs, pack_deadline - post_s)
+        if got_pack is None:  # sparrow ran past the hard limit: keep the best so far (its thread dies with the process)
+            print(f"strip: n={n} abandoned at the hard time limit", flush=True)
+            break
+        length, poses = got_pack
+        over_rate = max(over_rate, (time.perf_counter() - t_pack - seconds - SPARROW_OVER_S) / items)
         k += 1
         print(f"strip: n={n} length={length:.1f} (limit {limit}) in {seconds:.0f} s", flush=True)
         kept, sets = truncate(problem, poses)  # also a failed attempt gives whole sets
         if sets > best_n:
             layout = layoutFromPoses(problem, kept)
+            t_check = time.perf_counter()
             ok, got = _valid(problem, layout, raw)
+            check_rate = max(check_rate, (time.perf_counter() - t_check) / max(len(layout.placed), 1))
             if ok and got > best_n:
                 best, best_n = layout, got
         if length <= limit:
